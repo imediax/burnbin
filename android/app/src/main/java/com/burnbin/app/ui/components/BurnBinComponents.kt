@@ -59,7 +59,6 @@ enum class BurnBinTab {
   CREATE,
   REVEAL,
   DROP,
-  WEB,
 }
 
 enum class AlertType {
@@ -183,7 +182,6 @@ fun BurnBinTabBar(
         Triple(BurnBinTab.CREATE, "🔒 Create", "Create Secret Tab"),
         Triple(BurnBinTab.REVEAL, "🔓 Reveal", "Reveal Secret Tab"),
         Triple(BurnBinTab.DROP, "📥 Drop", "Dead-Drop Tab"),
-        Triple(BurnBinTab.WEB, "🌐 Web", "Web Vault Tab"),
       )
     tabs.forEach { (tab, title, a11yLabel) ->
       val isSelected = activeTab == tab

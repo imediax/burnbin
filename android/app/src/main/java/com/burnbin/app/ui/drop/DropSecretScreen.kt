@@ -112,6 +112,7 @@ fun DropSecretScreen(
   onResetDropSubmit: () -> Unit,
   onStartSavingFile: () -> Unit,
   onFinishSavingFile: () -> Unit,
+  onBeforeExternalActivity: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -285,7 +286,10 @@ fun DropSecretScreen(
                 Text(text = if (state.copyDropLinkFeedback) "✓ Copied!" else "📋 Copy")
               }
               Button(
-                onClick = { shareTextIntent(context, state.generatedDropUrl, "Share BurnBin Dead-Drop") },
+                onClick = {
+                  onBeforeExternalActivity()
+                  shareTextIntent(context, state.generatedDropUrl, "Share BurnBin Dead-Drop")
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary, contentColor = AccentDarkText),
                 modifier = Modifier.weight(1f),
               ) {
@@ -363,6 +367,7 @@ fun DropSecretScreen(
                 TextButton(
                   onClick = {
                     pendingSaveAttachment = att
+                    onBeforeExternalActivity()
                     onStartSavingFile()
                     saveFileLauncher.launch(att.name)
                   }
@@ -468,6 +473,7 @@ fun DropSecretScreen(
                 color = AccentPrimary,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable {
+                  onBeforeExternalActivity()
                   qrScanLauncher.launch(ScanOptions().apply { setPrompt("Scan Dead-Drop QR"); setBeepEnabled(false) })
                 },
               )
@@ -532,7 +538,10 @@ fun DropSecretScreen(
                 modifier = Modifier.fillMaxWidth(),
               )
               OutlinedButton(
-                onClick = { dropAttachLauncher.launch(arrayOf("*/*")) },
+                onClick = {
+                  onBeforeExternalActivity()
+                  dropAttachLauncher.launch(arrayOf("*/*"))
+                },
                 border = BorderStroke(1.dp, BorderColor),
                 modifier = Modifier.fillMaxWidth(),
               ) {

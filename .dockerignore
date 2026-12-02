@@ -11,6 +11,8 @@ test_*.py
 test_*.js
 test_*.mjs
 *.md
+firestore.rules
+firestore.indexes.json
 __pycache__
 *.pyc
 *.pyo

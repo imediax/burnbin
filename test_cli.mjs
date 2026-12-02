@@ -406,6 +406,13 @@ async function runTests() {
     assert.strictEqual(dropConsumed.burned, true);
     console.log("  [ok] CLI dead-drop create -> submit -> consume");
 
+    // 6. Strict #key= enforcement (--query-format rejected)
+    await assert.rejects(
+      () => runCli(["create", "blocked", "--server", baseUrl, "--query-format"], silentIo),
+      /strict #key=/i
+    );
+    console.log("  [ok] CLI strict #key= enforcement (--query-format rejected)");
+
     console.log("All BurnBin CLI tests passed!");
   } finally {
     delete process.env.BURNBIN_TEST_PASS;

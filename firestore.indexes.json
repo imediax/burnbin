@@ -1,0 +1,100 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "ciphertext",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "iv",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "salt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "delete_token_hash",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "id",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets",
+      "fieldPath": "expires_at_ts",
+      "ttl": true,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
+      ]
+    },
+    {
+      "collectionGroup": "burnbin_secrets_chunks",
+      "fieldPath": "ciphertext",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_chunks",
+      "fieldPath": "iv",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_chunks",
+      "fieldPath": "expires_at_ts",
+      "ttl": true,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
+      ]
+    },
+    {
+      "collectionGroup": "burnbin_secrets_receipts",
+      "fieldPath": "status_token_hash",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_receipts",
+      "fieldPath": "expires_at_ts",
+      "ttl": true,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
+      ]
+    },
+    {
+      "collectionGroup": "burnbin_secrets_drops",
+      "fieldPath": "ciphertext",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_drops",
+      "fieldPath": "iv",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_drops",
+      "fieldPath": "ephemeral_pub",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "burnbin_secrets_drops",
+      "fieldPath": "expires_at_ts",
+      "ttl": true,
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" }
+      ]
+    }
+  ]
+}

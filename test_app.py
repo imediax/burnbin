@@ -1240,6 +1240,10 @@ class TestSecretServer(unittest.TestCase):
         with self.db.get_db() as conn:
             val = conn.execute("PRAGMA secure_delete;").fetchone()[0]
             self.assertEqual(val, 1)
+            journal = conn.execute("PRAGMA journal_mode;").fetchone()[0]
+            self.assertEqual(str(journal).lower(), "delete")
+            temp_store = conn.execute("PRAGMA temp_store;").fetchone()[0]
+            self.assertEqual(temp_store, 2)
 
 
 if __name__ == "__main__":

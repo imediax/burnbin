@@ -25,7 +25,6 @@ class MainScreenTest {
     composeTestRule.onNodeWithText("🔒 Create").assertExists()
     composeTestRule.onNodeWithText("🔓 Reveal").assertExists()
     composeTestRule.onNodeWithText("📥 Drop").assertExists()
-    composeTestRule.onNodeWithText("🌐 Web").assertExists()
 
     composeTestRule.onNodeWithContentDescription("Reveal Secret Tab").performClick()
     composeTestRule.onNodeWithText("Paste a BurnBin Link Above").assertExists()
@@ -42,6 +41,7 @@ class MainScreenTest {
     composeTestRule.onNodeWithContentDescription("Vault Settings").performClick()
     composeTestRule.onNodeWithText("⚙️ BurnBin Vault Settings").assertExists()
     composeTestRule.onNodeWithText("🔌 Test Vault Connection").assertExists()
+    composeTestRule.onNodeWithText("Biometric / PIN to Open App").assertExists()
     composeTestRule.onNodeWithText("Cancel").performClick()
   }
 }

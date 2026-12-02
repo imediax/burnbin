@@ -29,6 +29,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.burnbin.app.security.authenticateForAppUnlock
+import com.burnbin.app.security.canAuthenticateDeviceOrBiometric
+import com.burnbin.app.security.isChangingConfigurations
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
 import com.burnbin.app.theme.BgPrimary
@@ -36,6 +39,7 @@ import com.burnbin.app.theme.BgSurface
 import com.burnbin.app.theme.BurnBinTheme
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
+import com.burnbin.app.ui.components.AppLockScreen
 import com.burnbin.app.ui.components.BurnBinHeader
 import com.burnbin.app.ui.components.BurnBinTab
 import com.burnbin.app.ui.components.BurnBinTabBar
@@ -44,7 +48,6 @@ import com.burnbin.app.ui.create.CreateSecretScreen
 import com.burnbin.app.ui.drop.DropSecretScreen
 import com.burnbin.app.ui.reveal.RevealSecretScreen
 import com.burnbin.app.ui.settings.VaultSettingsDialog
-import com.burnbin.app.ui.web.WebVaultScreen
 
 @Composable
 fun MainScreen(
@@ -75,14 +78,35 @@ fun MainScreen(
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
-        Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+        Lifecycle.Event.ON_START,
         Lifecycle.Event.ON_RESUME -> viewModel.onAppResumed()
+        Lifecycle.Event.ON_STOP -> {
+          if (!context.isChangingConfigurations()) {
+            viewModel.onAppBackgrounded()
+          }
+        }
         else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
       lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
+
+  LaunchedEffect(state.isAppLocked, state.appLockPromptTrigger) {
+    if (state.isAppLocked && viewModel.tryBeginAppLockAutoPrompt()) {
+      authenticateForAppUnlock(
+        context = context,
+        onSuccess = viewModel::onAppLockUnlockSucceeded,
+        onErrorOrCancel = { err ->
+          if (!canAuthenticateDeviceOrBiometric(context)) {
+            viewModel.disableAppLockWhenUnavailable()
+          } else {
+            viewModel.onAppLockUnlockFailed(err)
+          }
+        },
+      )
     }
   }
 
@@ -98,106 +122,127 @@ fun MainScreen(
     viewModel.handleSharedFiles(initialSharedFileUris, sharedFileTrigger)
   }
 
-  Column(
-    modifier = modifier.fillMaxSize().background(BgPrimary),
-  ) {
-    BurnBinHeader(
-      onLogoClick = { viewModel.selectTab(BurnBinTab.CREATE) },
-      onSettingsClick = { showSettingsDialog = true },
-    )
+  Box(modifier = modifier.fillMaxSize().background(BgPrimary)) {
+    Column(
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      BurnBinHeader(
+        onLogoClick = { viewModel.selectTab(BurnBinTab.CREATE) },
+        onSettingsClick = { showSettingsDialog = true },
+      )
 
-    BurnBinTabBar(
-      activeTab = state.activeTab,
-      onTabSelected = viewModel::selectTab,
-    )
+      BurnBinTabBar(
+        activeTab = state.activeTab,
+        onTabSelected = viewModel::selectTab,
+      )
 
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-      when (state.activeTab) {
-        BurnBinTab.CREATE -> {
-          CreateSecretScreen(
-            state = state,
-            onSelectTemplate = viewModel::selectTemplate,
-            onSecretTextChange = viewModel::updateSecretText,
-            onCredentialFieldsChange = viewModel::updateCredentialFields,
-            onWifiFieldsChange = viewModel::updateWifiFields,
-            onPasswordOptionsChange = viewModel::updatePasswordOptions,
-            onGenerateStrongPassword = viewModel::generateStrongPassword,
-            onAttachFilesUris = viewModel::attachFilesFromUris,
-            onRemoveAttachmentAt = viewModel::removeAttachmentAt,
-            onSelectTtl = viewModel::selectTtl,
-            onSelectMaxViews = viewModel::selectMaxViews,
-            onToggleUsePassphrase = viewModel::toggleUsePassphrase,
-            onPassphraseChange = viewModel::updatePassphrase,
-            onToggleShowPassphrase = viewModel::toggleShowPassphraseText,
-            onGeneratePassphrase = viewModel::generateShareablePassphrase,
-            onToggleSplitSecret = viewModel::toggleSplitSecret,
-            onToggleBurnReceipt = viewModel::toggleBurnReceipt,
-            onLocalLabelChange = viewModel::updateLocalLabel,
-            onSubmitSecret = viewModel::submitSecret,
-            onSelectShareFormat = viewModel::selectShareFormat,
-            onCopyGeneratedLink = viewModel::copyGeneratedLink,
-            onCopyGeneratedShareB = viewModel::copyGeneratedShareB,
-            onClearClipboardNow = viewModel::clearClipboardNow,
-            onOpenGeneratedInReveal = viewModel::openGeneratedInReveal,
-            onResetCreateForm = viewModel::resetCreateForm,
-            onCheckTrackedStatus = viewModel::checkTrackedSecretStatus,
-            onBurnTrackedSecret = viewModel::revokeTrackedSecret,
-            onDismissTrackedSecret = viewModel::dismissTrackedSecret,
-            onClearAllTrackedSecrets = viewModel::clearAllTrackedSecrets,
-            onStartSavingFile = viewModel::onStartSavingAttachment,
-            onFinishSavingFile = viewModel::onFinishSavingAttachment,
-          )
-        }
-        BurnBinTab.REVEAL -> {
-          RevealSecretScreen(
-            state = state,
-            onLinkInputChange = viewModel::updateRevealLinkInput,
-            onCheckSecretLink = viewModel::checkSecretLink,
-            onManualKeyChange = viewModel::updateManualKeyInput,
-            onManualShareBChange = viewModel::updateManualShareBInput,
-            onDecryptPassphraseChange = viewModel::updateDecryptPassphrase,
-            onToggleShowDecryptPassphrase = viewModel::toggleShowDecryptPassphrase,
-            onRevealSecretClick = { viewModel.revealCurrentSecret(context) },
-            onSetCurtainCovered = viewModel::setCurtainCovered,
-            onCopySecretClick = viewModel::copyRevealedSecret,
-            onClearClipboardNow = viewModel::clearClipboardNow,
-            onClearReveal = viewModel::clearRevealState,
-            onCreateNewClick = viewModel::switchToCreateFromReveal,
-            onStartSavingFile = viewModel::onStartSavingAttachment,
-            onFinishSavingFile = viewModel::onFinishSavingAttachment,
-          )
-        }
-        BurnBinTab.DROP -> {
-          DropSecretScreen(
-            state = state,
-            onDropLabelChange = viewModel::updateDropRequestLabel,
-            onSelectDropTtl = viewModel::selectDropRequestTtl,
-            onCreateDrop = viewModel::createDeadDrop,
-            onCopyDropUrl = viewModel::copyGeneratedDropUrl,
-            onClearGeneratedDrop = viewModel::clearGeneratedDrop,
-            onCheckDropStatus = viewModel::checkDropStatusAndConsume,
-            onRevokeDrop = viewModel::revokeTrackedDrop,
-            onDismissDrop = viewModel::dismissTrackedDrop,
-            onClearDropRevealed = viewModel::clearDropRevealed,
-            onCopySecretText = viewModel::copyRevealedSecret,
-            onDropLinkInputChange = viewModel::updateDropLinkInput,
-            onCheckDropLink = viewModel::checkDropLink,
-            onDropSubmitTextChange = viewModel::updateDropSubmitText,
-            onAttachDropFiles = viewModel::attachFilesToDropFromUris,
-            onRemoveDropAttachmentAt = viewModel::removeDropAttachmentAt,
-            onSubmitToDrop = viewModel::submitToDrop,
-            onResetDropSubmit = viewModel::resetDropSubmit,
-            onStartSavingFile = viewModel::onStartSavingAttachment,
-            onFinishSavingFile = viewModel::onFinishSavingAttachment,
-          )
-        }
-        BurnBinTab.WEB -> {
-          WebVaultScreen(
-            serverUrl = state.serverUrl,
-            onOpenLinkInApp = viewModel::openWebLinkInApp,
-          )
+      Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        when (state.activeTab) {
+          BurnBinTab.CREATE -> {
+            CreateSecretScreen(
+              state = state,
+              onSelectTemplate = viewModel::selectTemplate,
+              onSecretTextChange = viewModel::updateSecretText,
+              onCredentialFieldsChange = viewModel::updateCredentialFields,
+              onWifiFieldsChange = viewModel::updateWifiFields,
+              onPasswordOptionsChange = viewModel::updatePasswordOptions,
+              onGenerateStrongPassword = viewModel::generateStrongPassword,
+              onAttachFilesUris = viewModel::attachFilesFromUris,
+              onRemoveAttachmentAt = viewModel::removeAttachmentAt,
+              onSelectTtl = viewModel::selectTtl,
+              onSelectMaxViews = viewModel::selectMaxViews,
+              onToggleUsePassphrase = viewModel::toggleUsePassphrase,
+              onPassphraseChange = viewModel::updatePassphrase,
+              onToggleShowPassphrase = viewModel::toggleShowPassphraseText,
+              onGeneratePassphrase = viewModel::generateShareablePassphrase,
+              onToggleSplitSecret = viewModel::toggleSplitSecret,
+              onToggleBurnReceipt = viewModel::toggleBurnReceipt,
+              onLocalLabelChange = viewModel::updateLocalLabel,
+              onSubmitSecret = viewModel::submitSecret,
+              onCopyGeneratedLink = viewModel::copyGeneratedLink,
+              onCopyGeneratedShareB = viewModel::copyGeneratedShareB,
+              onClearClipboardNow = viewModel::clearClipboardNow,
+              onOpenGeneratedInReveal = viewModel::openGeneratedInReveal,
+              onResetCreateForm = viewModel::resetCreateForm,
+              onCheckTrackedStatus = viewModel::checkTrackedSecretStatus,
+              onBurnTrackedSecret = viewModel::revokeTrackedSecret,
+              onDismissTrackedSecret = viewModel::dismissTrackedSecret,
+              onClearAllTrackedSecrets = viewModel::clearAllTrackedSecrets,
+              onStartSavingFile = viewModel::onStartSavingAttachment,
+              onFinishSavingFile = viewModel::onFinishSavingAttachment,
+              onBeforeExternalActivity = viewModel::suppressNextAppLockOnce,
+            )
+          }
+          BurnBinTab.REVEAL -> {
+            RevealSecretScreen(
+              state = state,
+              onLinkInputChange = viewModel::updateRevealLinkInput,
+              onCheckSecretLink = viewModel::checkSecretLink,
+              onManualKeyChange = viewModel::updateManualKeyInput,
+              onManualShareBChange = viewModel::updateManualShareBInput,
+              onDecryptPassphraseChange = viewModel::updateDecryptPassphrase,
+              onToggleShowDecryptPassphrase = viewModel::toggleShowDecryptPassphrase,
+              onRevealSecretClick = { viewModel.revealCurrentSecret(context) },
+              onSetCurtainCovered = viewModel::setCurtainCovered,
+              onCopySecretClick = viewModel::copyRevealedSecret,
+              onClearClipboardNow = viewModel::clearClipboardNow,
+              onClearReveal = viewModel::clearRevealState,
+              onCreateNewClick = viewModel::switchToCreateFromReveal,
+              onStartSavingFile = viewModel::onStartSavingAttachment,
+              onFinishSavingFile = viewModel::onFinishSavingAttachment,
+              onBeforeExternalActivity = viewModel::suppressNextAppLockOnce,
+            )
+          }
+          BurnBinTab.DROP -> {
+            DropSecretScreen(
+              state = state,
+              onDropLabelChange = viewModel::updateDropRequestLabel,
+              onSelectDropTtl = viewModel::selectDropRequestTtl,
+              onCreateDrop = viewModel::createDeadDrop,
+              onCopyDropUrl = viewModel::copyGeneratedDropUrl,
+              onClearGeneratedDrop = viewModel::clearGeneratedDrop,
+              onCheckDropStatus = viewModel::checkDropStatusAndConsume,
+              onRevokeDrop = viewModel::revokeTrackedDrop,
+              onDismissDrop = viewModel::dismissTrackedDrop,
+              onClearDropRevealed = viewModel::clearDropRevealed,
+              onCopySecretText = viewModel::copyRevealedSecret,
+              onDropLinkInputChange = viewModel::updateDropLinkInput,
+              onCheckDropLink = viewModel::checkDropLink,
+              onDropSubmitTextChange = viewModel::updateDropSubmitText,
+              onAttachDropFiles = viewModel::attachFilesToDropFromUris,
+              onRemoveDropAttachmentAt = viewModel::removeDropAttachmentAt,
+              onSubmitToDrop = viewModel::submitToDrop,
+              onResetDropSubmit = viewModel::resetDropSubmit,
+              onStartSavingFile = viewModel::onStartSavingAttachment,
+              onFinishSavingFile = viewModel::onFinishSavingAttachment,
+              onBeforeExternalActivity = viewModel::suppressNextAppLockOnce,
+            )
+          }
         }
       }
+    }
+
+    if (state.isAppLocked) {
+      AppLockScreen(
+        errorMessage = state.appLockError,
+        deviceLockAvailable = canAuthenticateDeviceOrBiometric(context),
+        onUnlockClick = {
+          if (viewModel.tryBeginAppLockManualPrompt()) {
+            authenticateForAppUnlock(
+              context = context,
+              onSuccess = viewModel::onAppLockUnlockSucceeded,
+              onErrorOrCancel = { err ->
+                if (!canAuthenticateDeviceOrBiometric(context)) {
+                  viewModel.disableAppLockWhenUnavailable()
+                } else {
+                  viewModel.onAppLockUnlockFailed(err)
+                }
+              },
+            )
+          }
+        },
+        onDisableLockWhenUnavailable = viewModel::disableAppLockWhenUnavailable,
+      )
     }
   }
 
@@ -236,11 +281,12 @@ fun MainScreen(
     )
   }
 
-  if (showSettingsDialog) {
+  if (showSettingsDialog && !state.isAppLocked) {
     VaultSettingsDialog(
       currentServerUrl = state.serverUrl,
       secureScreenEnabled = state.secureScreenEnabled,
       autoClearClipboardEnabled = state.autoClearClipboardEnabled,
+      appLockEnabled = state.appLockEnabled,
       biometricRevealEnabled = state.biometricRevealEnabled,
       trackingDisabled = state.trackingDisabled,
       autoWipeScreenSeconds = state.autoWipeScreenSeconds,
@@ -252,12 +298,13 @@ fun MainScreen(
         viewModel.resetConnectionTestState()
         showSettingsDialog = false
       },
-      onSave = { newUrl, newSecure, newAutoClear, newBiometric, newDisableTrack, newAutoWipe, newHold ->
+      onSave = { newUrl, newSecure, newAutoClear, newAppLock, newBiometric, newDisableTrack, newAutoWipe, newHold ->
         val res =
           viewModel.saveSettings(
             newUrl = newUrl,
             secureScreen = newSecure,
             autoClearClipboard = newAutoClear,
+            appLock = newAppLock,
             biometricReveal = newBiometric,
             disableTracking = newDisableTrack,
             autoWipeSeconds = newAutoWipe,

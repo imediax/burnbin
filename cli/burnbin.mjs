@@ -104,6 +104,7 @@ export function parseBurnBinUrl(input) {
       origin: parsed.origin,
       id: parts[1],
       key: HEX64_REGEX.test(key) ? key.toLowerCase() : null,
+      hadQueryKey: queryParams.has("key"),
       split: splitVal === "1" || splitVal === "true",
       pub: null,
       writeToken: null,
@@ -376,7 +377,9 @@ async function cmdCreate(positionals, flags, io) {
   }
   const wantReceipt = Boolean(flags.receipt);
   const wantSplit = Boolean(flags.split);
-  const useQuery = Boolean(flags["query-format"]);
+  if (flags["query-format"]) {
+    throw new Error("--query-format is disabled: BurnBin enforces strict #key= zero-knowledge URLs.");
+  }
 
   const config = await fetchServerConfig(baseUrl);
   const encodedPayload = await SecretCrypto.encodePayload(text, files.length > 0 ? files : null, { kind, fields });
@@ -469,9 +472,8 @@ async function cmdCreate(positionals, flags, io) {
     shareBFormatted = split.formattedShareB;
   }
 
-  const sep = useQuery ? "?key=" : "#key=";
   const splitSuffix = wantSplit ? "&split=1" : "";
-  const url = `${baseUrl}/secret/${secretResp.id}${sep}${linkKey}${splitSuffix}`;
+  const url = `${baseUrl}/secret/${secretResp.id}#key=${linkKey}${splitSuffix}`;
 
   const output = {
     id: secretResp.id,
@@ -508,6 +510,9 @@ async function cmdReveal(positionals, flags, io) {
     throw new Error("Usage: burnbin reveal <url-or-id> [--key <hex>]");
   }
   const parsed = parseBurnBinUrl(positionals[0]);
+  if (parsed.hadQueryKey) {
+    io.err("Warning: legacy ?key= link detected; the decryption key was transmitted in the URL query string.");
+  }
   const allowInsecure = Boolean(flags["allow-insecure-http"]);
   const rawServer = flags.server || parsed.origin || process.env.BURNBIN_SERVER || DEFAULT_SERVER;
   const baseUrl = validateServerUrl(rawServer, allowInsecure);
@@ -612,6 +617,9 @@ async function cmdStatus(positionals, flags, io) {
     throw new Error("Usage: burnbin status <url-or-id> [--status-token <token>]");
   }
   const parsed = parseBurnBinUrl(positionals[0]);
+  if (parsed.hadQueryKey) {
+    io.err("Warning: legacy ?key= link detected; the decryption key was transmitted in the URL query string.");
+  }
   const allowInsecure = Boolean(flags["allow-insecure-http"]);
   const baseUrl = validateServerUrl(flags.server || parsed.origin || process.env.BURNBIN_SERVER || DEFAULT_SERVER, allowInsecure);
   const statusToken = flags["status-token"] || flags["receipt-token"] || null;
@@ -642,6 +650,9 @@ async function cmdBurn(positionals, flags, io) {
     throw new Error("Usage: burnbin burn <url-or-id> --delete-token <token>");
   }
   const parsed = parseBurnBinUrl(positionals[0]);
+  if (parsed.hadQueryKey) {
+    io.err("Warning: legacy ?key= link detected; the decryption key was transmitted in the URL query string.");
+  }
   const allowInsecure = Boolean(flags["allow-insecure-http"]);
   const baseUrl = validateServerUrl(flags.server || parsed.origin || process.env.BURNBIN_SERVER || DEFAULT_SERVER, allowInsecure);
   const deleteToken = flags["delete-token"] || flags.token || (flags["token-env"] ? process.env[flags["token-env"]] : null);
@@ -834,7 +845,7 @@ Usage:
   burnbin create [text] [--stdin] [--file <path> ...] [--ttl 24h] [--views 1]
                  [--passphrase-prompt | --passphrase-env VAR | --generate-passphrase]
                  [--kind text|env|credentials|wifi|recovery] [--receipt] [--split]
-                 [--query-format] [--qr] [--server URL] [--allow-insecure-http] [--json]
+                 [--qr] [--server URL] [--allow-insecure-http] [--json]
   burnbin reveal <url-or-id> [--key <hex>] [--share-b <share>] [--out-dir <dir>] [--json]
   burnbin status <url-or-id> [--status-token <token>] [--json]
   burnbin burn   <url-or-id> --delete-token <token> [--json]

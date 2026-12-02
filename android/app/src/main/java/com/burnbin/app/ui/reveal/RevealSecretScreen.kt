@@ -108,6 +108,7 @@ fun RevealSecretScreen(
   onCreateNewClick: () -> Unit,
   onStartSavingFile: () -> Unit,
   onFinishSavingFile: () -> Unit,
+  onBeforeExternalActivity: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -182,6 +183,7 @@ fun RevealSecretScreen(
                         setBeepEnabled(false)
                         setOrientationLocked(false)
                       }
+                    onBeforeExternalActivity()
                     qrScanLauncher.launch(opts)
                   }
                   .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -437,6 +439,15 @@ fun RevealSecretScreen(
               title = "Self-Destruct Notice:",
               message = destructMsg,
             )
+
+            if (revealState.parsedLink.hadQueryKey) {
+              Spacer(modifier = Modifier.height(10.dp))
+              AlertBox(
+                type = AlertType.WARNING,
+                title = "Legacy ?key= Link Detected:",
+                message = "The decryption key was transmitted in the URL query string and may appear in proxy or server access logs.",
+              )
+            }
 
             if (revealState.parsedLink.urlKey.isNullOrBlank()) {
               Spacer(modifier = Modifier.height(14.dp))
@@ -858,6 +869,7 @@ fun RevealSecretScreen(
                       Button(
                         onClick = {
                           pendingSaveAttachment = attachment
+                          onBeforeExternalActivity()
                           onStartSavingFile()
                           saveFileLauncher.launch(attachment.name)
                         },

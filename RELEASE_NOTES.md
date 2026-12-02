@@ -1,34 +1,35 @@
-# 🔥 BurnBin v2.0.0 — Zero-Knowledge Self-Destructing Secrets & Encrypted File Sharing
+# 🔥 BurnBin v3.0.0 — `v3` / `BB3\0` Cryptography, Dead-Drops, Chunked Transfers, CLI & App Lock
 
-📱 **[Download BurnBin.apk (v2.0.0 — 2.11 MB)](https://github.com/imediax/burnbin/releases/download/v2.0.0/BurnBin.apk)**  
+📱 **[Download BurnBin.apk (v3.0.0)](https://github.com/imediax/burnbin/releases/download/v3.0.0/BurnBin.apk)**  
 🌐 **Web App / PWA:** [https://burnbin.cloud.run](https://burnbin.cloud.run)
 
 ---
 
-## 🔒 Security & Cryptography Hardening
-- **PBKDF2-HMAC-SHA256 V2 (600,000 Iterations):** Passphrase-protected secrets now use 600,000 PBKDF2 iterations (`v2$600000$`) while staying backwards-compatible with legacy `100,000`-iteration links.
-- **Strict Content Security Policy & Fetch Metadata:** Zero `'unsafe-inline'` scripts or styles (`script-src 'self'`, `style-src 'self'`), `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `Permissions-Policy`, COOP/CORP, HSTS over HTTPS, and `Sec-Fetch-Site` mutation protection.
-- **Burn-on-Consume & Secure Wipe:** Dedicated `POST /api/secrets/<id>/consume` endpoint (with `GET` fallback for older clients), SQLite `PRAGMA secure_delete=ON`, proxy-aware right-most `X-Forwarded-For` rate limiting, and optional `FirestoreSecretDB` backend with a `950k`-char size guard.
-- **Brute-Force Guard:** 5 incorrect passphrase attempts on Reveal automatically wipe the cached encrypted payload from memory.
+## 🔒 Cryptography & Zero-Knowledge Protocol (`v3` / `BB3\0`)
+- **Master-Key-Outer / Passphrase-Inner (`v3`):** Passphrase-protected secrets now encrypt with the PBKDF2-derived passphrase key (`v3$600000$`, Unicode NFC normalized) on the inner layer and the 256-bit random master link key on the outer layer—eliminating DB-only offline passphrase cracking and rejecting invalid link keys in `<1 ms`.
+- **AES-GCM AAD Binding & Strict Validation:** Both AES-256-GCM layers bind envelope version, passphrase flag, salt header, and IVs via `additionalData` (AAD), while strictly validating 12-byte IVs, 16-byte salts, and PBKDF2 iteration bounds (with full backward decoding for `v2$600000$`, legacy `100,000`-iteration, `BB2\0`, and `V1` links).
+- **Strict `#key=`-Only Link Generation:** Web, Android, and CLI now generate URL-fragment `#key=` links exclusively so decryption keys are never sent in HTTP request query strings or edge proxy logs. Legacy `?key=` links remain readable with immediate URL scrubbing and an explicit transit-exposure warning.
+- **`BB3\0` Multi-File & Large-Text Payload Format:** Moves secret text out of the 64 KB JSON metadata header into the binary payload body (fixing `>= 65 KB` text failures), supports multiple attachments per secret, and enforces strict `8 MB` bounded gzip decompression plus path/bidi filename sanitization.
+- **2,048-Word Passphrase Generator & Diversity-Aware Strength Meter:** Replaced the 64-word list with the shared 2,048-word BIP-39 English wordlist (`5` words + `2` digits, ~61.5 bits) across Web, CLI, and Android.
 
-## 📎 Encrypted Attachments (`BB2\0` Binary + Gzip)
-- Encrypt and share binary files up to **1 MB** alongside secret notes using a compact gzip-compressed `BB2\0` binary wire format shared between Web and Android (`8 MB` decompressed zip-bomb safety ceiling), with direct download/save and no inline previews.
+## ✨ New Security-Preserving Features
+- **ECDH P-256 Dead-Drop Secret Requests (`/drop/<id>`):** Request a secret safely—recipients verify the public-key fingerprint, derive an ephemeral `ECDH + HKDF-SHA256` key, and submit encrypted text/files that only your local private key can decrypt.
+- **Chunked Encrypted Transfers (up to 25 MB):** Automatically splits multi-file or large payloads into `512 KB` chunks encrypted with per-chunk `HKDF-SHA256` keys (`POST /api/secrets/chunked/init`, `PUT /chunks/<idx>`, `/finalize`, and authenticated draining).
+- **2-Channel Split-Secret Sharing:** Optional 2-of-2 XOR key split (`#key=<shareA>&split=1` link + out-of-band Share B recovery code).
+- **Secret Templates & Structured Viewers:** Built-in support for `.env` variables, API/login credentials, Wi-Fi networks (with local scannable `WIFI:` QR), and recovery codes.
+- **Hold-to-Reveal Curtain & Auto-Wipe Screen Timer:** Blur/curtain revealed secrets until held or unlocked, with configurable `30s` / `60s` / `5m` / tab-hide auto-wipe and wall-clock ownership-verified clipboard auto-clear (`45s`).
+- **Zero-Knowledge Burn Receipts:** Optional status tombstones (`GET /api/secrets/<id>/receipt`) distinguish **Active**, **Consumed**, **Revoked**, and **Expired** without logging reader IPs or keys.
+- **Zero-Dependency Node 22+ CLI (`cli/burnbin.mjs`):** `create`, `reveal`, `status`, `burn`, `drop-create`, `drop-submit`, `drop-consume`, and terminal QR output.
 
-## ✨ UX & Sharing Workflows
-- **QR Code Generation & In-App Scanner:** Offline SVG/PNG QR generator on Web (`qr.js`) and ZXing QR generator + camera scanner on Android.
-- **Sent Secrets Tracker & Early Revocation:** Track non-secret metadata locally (`localStorage` / `SharedPreferences`) to inspect remaining views or burn unread links early (`DELETE /api/secrets/<id>`).
-- **Generators & Strength Indicator:** Configurable CSPRNG password generator (`16 / 24 / 32` chars, optional symbols), 4-word shareable passphrase generator, passphrase strength meter, exact local expiration timestamps, and TTL presets from **5 minutes** to **30 days**.
-- **PWA Support:** Installable Web App with static-shell Service Worker (network-only for `/api/` and `/secret/`).
-
-## 📱 Android App v2.0.0 Highlights
-- Refactored from a single screen file into clean MVVM (`BurnBinViewModel`, `BurnBinApiClient` on `kotlinx.serialization`, Compose feature modules).
-- **Persistent 45s Clipboard Auto-Clear:** Switching tabs no longer cancels clipboard auto-wiping.
-- **Share Files Directly to BurnBin:** `ACTION_SEND` now accepts `*/*` files and images in addition to text.
-- **R8 Minification & Resource Shrinking:** Reduced APK size from `9.00 MB` down to **`2.11 MB`**.
+## 🛡️ Backend, PWA & Android Hardening
+- **Backend & Storage (`app.py`, `db.py`):** `BoundedThreadingHTTPServer` (128 max connections + `25s` wall-clock body read deadline), `OrderedDict` LRU-bounded `RateLimiter` (`TRUST_PROXY_HOPS=0` default + `ipaddress` validation), `GET /api/secrets/<id>` removed (`405 Method Not Allowed`), `1e999` `OverflowError` fix, `GET /api/config`, `/health?stats=1`, SQLite `journal_mode=DELETE` + `temp_store=MEMORY` + `secure_delete=ON`, and Firestore native TTL (`firestore.indexes.json`) + deny-all `firestore.rules`.
+- **Web / PWA:** Off-main-thread Web Crypto Worker (`crypto-worker.js`), `application/octet-stream` Blob downloads, hardened `burnbin-shell-v2` Service Worker, WCAG AA contrast/focus-visible updates, and Create | Reveal | Request Secret navigation.
+- **Android App (`versionCode = 5`, `3.0.0`):** Added **Biometric / PIN App Lock** (`AppLockController` + `AppLockScreen`), removed embedded `WebVaultScreen`, defaulted `FLAG_SECURE` on across all screens/dialogs, added Android Keystore AES-256-GCM encryption for `TrackedSecretsStore` / `TrackedDropStore`, enforced `content://` `ACTION_SEND` URIs + cross-host origin confirmation, blocked backup/D2D transfers (`backup_rules.xml` / `data_extraction_rules.xml`), and restricted cleartext loopback to debug builds.
 
 ---
 
 ### APK Verification & Sideloading
 - **Signing Certificate SHA-256 Fingerprint:**  
-  `CD:1F:E7:33:69:1F:C9:93:BB:EF:A3:63:D4:B7:02:7D:91:1E:56:AA:31:B9:FE:9B:37:6E:FA:53:59:9C:6B:13`
-- Enable **Install unknown apps** if prompted by Android when opening `BurnBin.apk`, and enable **Open supported links** in **App info → Open by default** so `burnbin.cloud.run/secret/...` links launch straight into the Reveal tab.
+  `FE:44:EB:5B:68:84:F9:C7:5A:67:5F:E1:81:F1:EF:9B:21:0C:05:9E:6E:C6:4B:90:D2:83:C2:11:7B:A5:4D:A5`
+- **Upgrade Note:** `v3.0.0` uses the same release signing certificate introduced in `v2.0.3` and upgrades cleanly in place from `v2.0.3`. If upgrading from an older `v2.0.0`/`v2.0.1` APK, uninstall the previous app once before installing `v3.0.0`.
+- Enable **Install unknown apps** if prompted by Android when opening `BurnBin.apk`, and enable **Open supported links** in **App info → Open by default** so `burnbin.cloud.run/secret/...` and `/drop/...` links open directly in BurnBin.

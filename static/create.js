@@ -136,9 +136,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const copyNoteText = document.getElementById("copy-note-text");
   const webShareBtn = document.getElementById("web-share-btn");
   const newSecretBtn = document.getElementById("new-secret-btn");
-  const formatQueryBtn = document.getElementById("format-query-btn");
-  const formatHashBtn = document.getElementById("format-hash-btn");
-  const queryKeyWarning = document.getElementById("query-key-warning");
 
   const resultSplitCard = document.getElementById("result-split-card");
   const resultShareBValue = document.getElementById("result-share-b-value");
@@ -164,7 +161,6 @@ document.addEventListener("DOMContentLoaded", () => {
   let lastIsSplit = false;
   let lastMaxViews = 1;
   let lastRequiredPassphrase = false;
-  let useQueryFormat = false;
   let selectedFiles = [];
 
   const checkingIds = new Set();
@@ -437,9 +433,6 @@ document.addEventListener("DOMContentLoaded", () => {
       const cfg = await resp.json();
       if (cfg && typeof cfg === "object") {
         serverConfig = { ...serverConfig, ...cfg };
-        if (serverConfig.default_link_format === "query" && !lastSecretId) {
-          useQueryFormat = true;
-        }
       }
     } catch (_) {
       // Keep default config
@@ -937,30 +930,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function updateShareLinkDisplay() {
     if (!lastSecretId || !lastUrlKey) return;
-    const sep = useQueryFormat ? "?key=" : "#key=";
     const splitParam = lastIsSplit ? "&split=1" : "";
-    secretLinkInput.value = `${window.location.origin}/secret/${lastSecretId}${sep}${lastUrlKey}${splitParam}`;
-    if (formatQueryBtn && formatHashBtn) {
-      formatQueryBtn.classList.toggle("is-selected", useQueryFormat);
-      formatQueryBtn.setAttribute("aria-pressed", String(useQueryFormat));
-      formatHashBtn.classList.toggle("is-selected", !useQueryFormat);
-      formatHashBtn.setAttribute("aria-pressed", String(!useQueryFormat));
-    }
-    if (queryKeyWarning) {
-      queryKeyWarning.classList.toggle("is-hidden", !useQueryFormat);
-    }
+    secretLinkInput.value = `${window.location.origin}/secret/${lastSecretId}#key=${lastUrlKey}${splitParam}`;
     renderShareQr();
-  }
-
-  if (formatQueryBtn && formatHashBtn) {
-    formatQueryBtn.addEventListener("click", () => {
-      useQueryFormat = true;
-      updateShareLinkDisplay();
-    });
-    formatHashBtn.addEventListener("click", () => {
-      useQueryFormat = false;
-      updateShareLinkDisplay();
-    });
   }
 
   if (secretText) {
@@ -1431,7 +1403,6 @@ document.addEventListener("DOMContentLoaded", () => {
       lastUrlKey = null;
       lastShareB = null;
       lastIsSplit = false;
-      useQueryFormat = serverConfig.default_link_format === "query";
       secretLinkInput.value = "";
       clearCreateError();
       showQrError("");
@@ -1464,6 +1435,7 @@ document.addEventListener("DOMContentLoaded", () => {
         preRevealHeading: document.getElementById("home-pre-reveal-heading"),
         preRevealExpiry: document.getElementById("home-pre-reveal-expiry"),
         destructDetail: document.getElementById("home-destruct-detail"),
+        queryKeyWarning: document.getElementById("home-query-key-warning"),
         manualKeyContainer: document.getElementById("home-manual-key-container"),
         manualKeyInput: document.getElementById("home-manual-key-input"),
         keyError: document.getElementById("home-key-error"),

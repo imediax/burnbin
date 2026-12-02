@@ -154,6 +154,7 @@ class SecretDB:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA busy_timeout=10000;")
         conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA temp_store=MEMORY;")
         conn.execute("PRAGMA secure_delete=ON;")
         try:
             yield conn
@@ -162,7 +163,8 @@ class SecretDB:
 
     def _init_db(self):
         with self.get_db() as conn:
-            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA journal_mode=DELETE;")
+            conn.execute("PRAGMA temp_store=MEMORY;")
             conn.execute("PRAGMA secure_delete=ON;")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS secrets (
@@ -1149,12 +1151,6 @@ class SecretDB:
             except Exception:
                 conn.rollback()
                 raise
-
-            if total_purged > 0:
-                try:
-                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-                except Exception:
-                    pass
 
         return total_purged
 

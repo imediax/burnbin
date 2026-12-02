@@ -320,43 +320,8 @@
         </p>
         <p id="result-expiry" class="expiry-note is-hidden"></p>
 
-        <fieldset class="format-fieldset">
-          <legend class="format-legend">Link Format</legend>
-          <div class="link-format-grid">
-            <button
-              type="button"
-              id="format-hash-btn"
-              class="format-option-btn is-selected"
-              aria-pressed="true"
-            >
-              <span class="format-option-title">
-                <span>🔒 Hash-Only (#key=)</span>
-                <span class="format-option-badge" aria-hidden="true">Selected</span>
-              </span>
-              <span class="format-option-desc">
-                Recommended — keeps the key strictly in your browser&apos;s URL fragment so it&apos;s never included in HTTP requests or server logs.
-              </span>
-            </button>
-
-            <button
-              type="button"
-              id="format-query-btn"
-              class="format-option-btn"
-              aria-pressed="false"
-            >
-              <span class="format-option-title">
-                <span>💬 Compatibility Mode (?key=)</span>
-                <span class="format-option-badge" aria-hidden="true">Selected</span>
-              </span>
-              <span class="format-option-desc">
-                Compatibility Mode — key appears in HTTP request URLs/proxy logs; pair with a passphrase.
-              </span>
-            </button>
-          </div>
-        </fieldset>
-
-        <div id="query-key-warning" class="alert-box alert-warning is-hidden" role="status">
-          <span>⚠️ <strong>Compatibility Mode Active:</strong> <code>?key=</code> transmits the link key in HTTP request URLs. Pair with a strong passphrase or switch to <code>#key=</code> for strict zero-knowledge transport.</span>
+        <div class="alert-box alert-info" role="status">
+          <span>🔒 <strong>Strict Hash-Only Link (<code>#key=</code>):</strong> The 256-bit decryption key lives exclusively in the URL fragment and is never sent in HTTP requests or server logs.</span>
         </div>
 
         <div class="link-input-group">
@@ -505,6 +470,9 @@
             <strong>Self-Destruct Notice:</strong>
             <span id="home-destruct-detail">This secret will be destroyed once viewed.</span>
           </div>
+        </div>
+        <div id="home-query-key-warning" class="alert-box alert-warning is-hidden" role="alert">
+          <span>⚠️ <strong>Legacy <code>?key=</code> Link Detected:</strong> The decryption key was transmitted in the URL query string and may appear in proxy or server access logs.</span>
         </div>
 
         <div id="home-manual-key-container" class="manual-key-box is-hidden">

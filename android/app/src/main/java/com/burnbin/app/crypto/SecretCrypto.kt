@@ -56,6 +56,7 @@ data class ParsedSecretLink(
   val secretId: String,
   val urlKey: String?,
   val isSplit: Boolean = false,
+  val hadQueryKey: Boolean = false,
 )
 
 data class ParsedDropLink(
@@ -851,6 +852,7 @@ object SecretCrypto {
     }
 
     val isSplit = SPLIT_PARAM_REGEX.matcher(trimmed).find()
+    val hadQueryKey = Regex("(?i)(?:\\?|&)key=").containsMatchIn(trimmed)
 
     return Result.success(
       ParsedSecretLink(
@@ -858,6 +860,7 @@ object SecretCrypto {
         secretId = secretId,
         urlKey = urlKey?.lowercase(),
         isSplit = isSplit,
+        hadQueryKey = hadQueryKey,
       )
     )
   }

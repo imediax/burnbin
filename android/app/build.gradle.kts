@@ -36,7 +36,7 @@ android {
         applicationId = "com.burnbin.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
+        versionCode = 5
         versionName = "3.0.0"
     }
 

@@ -26,8 +26,10 @@ import com.burnbin.app.data.TrackedDropStore
 import com.burnbin.app.data.TrackedSecretItem
 import com.burnbin.app.data.TrackedSecretsStore
 import com.burnbin.app.data.VaultConfigResponse
+import com.burnbin.app.security.AppLockController
 import com.burnbin.app.security.ClipboardOwnershipTracker
 import com.burnbin.app.security.authenticateForReveal
+import com.burnbin.app.security.canAuthenticateDeviceOrBiometric
 import com.burnbin.app.security.clearClipboardIfOwned
 import com.burnbin.app.security.copyToClipboard
 import com.burnbin.app.security.readAttachmentFromUri
@@ -126,6 +128,10 @@ data class BurnBinUiState(
   val connectionTestState: ConnectionTestState = ConnectionTestState.Idle,
   val secureScreenEnabled: Boolean = true,
   val autoClearClipboardEnabled: Boolean = true,
+  val appLockEnabled: Boolean = false,
+  val isAppLocked: Boolean = false,
+  val appLockPromptTrigger: Long = 0L,
+  val appLockError: String? = null,
   val biometricRevealEnabled: Boolean = false,
   val trackingDisabled: Boolean = false,
   val autoWipeScreenSeconds: Int = 60,
@@ -161,7 +167,6 @@ data class BurnBinUiState(
   val generatedShareUrl: String? = null,
   val generatedShareB: String? = null,
   val generatedExpiresAtSec: Long = 0L,
-  val useQueryKeyFormat: Boolean = false,
   val lastUsedPassphrase: Boolean = false,
   val copyLinkFeedback: Boolean = false,
   val copyShareBFeedback: Boolean = false,
@@ -213,6 +218,10 @@ class BurnBinViewModel(
   private val prefs = application.getSharedPreferences("burnbin_prefs", Context.MODE_PRIVATE)
   private val clipboardTracker = ClipboardOwnershipTracker()
   private val secureRandom = SecureRandom()
+  private val initialAppLockEnabled =
+    prefs.getBoolean("app_lock_enabled", false) && canAuthenticateDeviceOrBiometric(application)
+  private val appLockController = AppLockController(initialEnabled = initialAppLockEnabled)
+  private val initialAppLockSnapshot = appLockController.snapshot()
 
   private val initialServerUrl =
     runCatching {
@@ -227,11 +236,14 @@ class BurnBinViewModel(
       serverUrl = initialServerUrl,
       secureScreenEnabled = prefs.getBoolean("secure_screen", true),
       autoClearClipboardEnabled = prefs.getBoolean("auto_clear_clipboard", true),
+      appLockEnabled = initialAppLockSnapshot.enabled,
+      isAppLocked = initialAppLockSnapshot.isLocked,
+      appLockPromptTrigger = initialAppLockSnapshot.promptTrigger,
+      appLockError = initialAppLockSnapshot.errorMessage,
       biometricRevealEnabled = prefs.getBoolean("biometric_reveal", false),
       trackingDisabled = TrackedSecretsStore.isTrackingDisabled(prefs),
       autoWipeScreenSeconds = prefs.getInt("auto_wipe_seconds", 60),
       holdToRevealEnabled = prefs.getBoolean("hold_to_reveal", false),
-      useQueryKeyFormat = prefs.getBoolean("use_query_key_format", false),
       trackedSecrets = TrackedSecretsStore.load(prefs),
       trackedDrops = TrackedDropStore.load(prefs),
     )
@@ -263,7 +275,47 @@ class BurnBinViewModel(
     isSavingAttachment = false
   }
 
+  private fun applyAppLockSnapshot(snapshot: com.burnbin.app.security.AppLockSnapshot) {
+    _uiState.update {
+      it.copy(
+        appLockEnabled = snapshot.enabled,
+        isAppLocked = snapshot.isLocked,
+        appLockPromptTrigger = snapshot.promptTrigger,
+        appLockError = snapshot.errorMessage,
+      )
+    }
+  }
+
+  fun suppressNextAppLockOnce() {
+    appLockController.suppressNextAutoLockOnce()
+  }
+
+  fun tryBeginAppLockAutoPrompt(): Boolean = appLockController.tryBeginAutoPrompt()
+
+  fun tryBeginAppLockManualPrompt(): Boolean {
+    val started = appLockController.tryBeginManualPrompt()
+    if (started) {
+      applyAppLockSnapshot(appLockController.snapshot())
+    }
+    return started
+  }
+
+  fun onAppLockUnlockSucceeded() {
+    applyAppLockSnapshot(appLockController.onUnlockSucceeded())
+  }
+
+  fun onAppLockUnlockFailed(message: String) {
+    applyAppLockSnapshot(appLockController.onUnlockFailed(message))
+  }
+
+  fun disableAppLockWhenUnavailable() {
+    prefs.edit().putBoolean("app_lock_enabled", false).apply()
+    applyAppLockSnapshot(appLockController.disableWhenUnavailable())
+  }
+
   fun onAppBackgrounded() {
+    val lockSnap = appLockController.onAppBackgrounded()
+    applyAppLockSnapshot(lockSnap)
     if (isSavingAttachment) return
     autoWipeTimerJob?.cancel()
     _uiState.update { s ->
@@ -288,6 +340,7 @@ class BurnBinViewModel(
   }
 
   fun onAppResumed() {
+    applyAppLockSnapshot(appLockController.onAppForegrounded())
     if (!clipboardTracker.isActive()) return
     val now = elapsedRealtimeProvider()
     if (clipboardTracker.isExpired(now)) {
@@ -362,6 +415,7 @@ class BurnBinViewModel(
     newUrl: String,
     secureScreen: Boolean,
     autoClearClipboard: Boolean,
+    appLock: Boolean,
     biometricReveal: Boolean,
     disableTracking: Boolean,
     autoWipeSeconds: Int,
@@ -373,11 +427,14 @@ class BurnBinViewModel(
         BurnBinApiClient.normalizeAndValidateBaseUrl(raw)
       }
     val cleaned = validated.getOrElse { return Result.failure(it) }
+    val effectiveAppLock = appLock && canAuthenticateDeviceOrBiometric(getApplication())
+    val lockSnap = appLockController.setEnabled(effectiveAppLock)
     TrackedSecretsStore.setTrackingDisabled(prefs, disableTracking)
     prefs.edit()
       .putString("server_url", cleaned)
       .putBoolean("secure_screen", secureScreen)
       .putBoolean("auto_clear_clipboard", autoClearClipboard)
+      .putBoolean("app_lock_enabled", effectiveAppLock)
       .putBoolean("biometric_reveal", biometricReveal)
       .putInt("auto_wipe_seconds", autoWipeSeconds)
       .putBoolean("hold_to_reveal", holdToReveal)
@@ -387,6 +444,10 @@ class BurnBinViewModel(
         serverUrl = cleaned,
         secureScreenEnabled = secureScreen,
         autoClearClipboardEnabled = autoClearClipboard,
+        appLockEnabled = lockSnap.enabled,
+        isAppLocked = lockSnap.isLocked,
+        appLockPromptTrigger = lockSnap.promptTrigger,
+        appLockError = lockSnap.errorMessage,
         biometricRevealEnabled = biometricReveal,
         trackingDisabled = disableTracking,
         autoWipeScreenSeconds = autoWipeSeconds,
@@ -580,28 +641,6 @@ class BurnBinViewModel(
     _uiState.update { s ->
       if (index !in s.selectedAttachments.indices) s
       else s.copy(selectedAttachments = s.selectedAttachments.toMutableList().apply { removeAt(index) })
-    }
-  }
-
-  fun selectShareFormat(useQuery: Boolean) {
-    prefs.edit().putBoolean("use_query_key_format", useQuery).apply()
-    _uiState.update { s ->
-      val id = s.generatedSecretId
-      val key = s.generatedUrlKey
-      val cleanServer = s.serverUrl.trim().trimEnd('/')
-      val updatedUrl =
-        if (id != null && key != null) {
-          val sep = if (useQuery) "?key=" else "#key="
-          val splitSuffix = if (s.generatedShareB != null) "&split=1" else ""
-          "$cleanServer/secret/$id$sep$key$splitSuffix"
-        } else {
-          s.generatedShareUrl
-        }
-      s.copy(
-        useQueryKeyFormat = useQuery,
-        generatedShareUrl = updatedUrl,
-        copyLinkFeedback = false,
-      )
     }
   }
 
@@ -864,7 +903,6 @@ class BurnBinViewModel(
         }
 
         val cleanServer = s.serverUrl.trim().trimEnd('/')
-        val sep = if (s.useQueryKeyFormat) "?key=" else "#key="
         val (linkKey, formattedShareB) =
           if (s.useSplitSecret) {
             val (shareA, shareB) = SecretCrypto.splitKey(rawUrlKey)
@@ -873,7 +911,7 @@ class BurnBinViewModel(
             rawUrlKey to null
           }
         val splitSuffix = if (formattedShareB != null) "&split=1" else ""
-        val shareUrl = "$cleanServer/secret/$createdId$sep$linkKey$splitSuffix"
+        val shareUrl = "$cleanServer/secret/$createdId#key=$linkKey$splitSuffix"
 
         val trackedEntry =
           TrackedSecretItem(
@@ -1058,16 +1096,6 @@ class BurnBinViewModel(
     val shareUrl = _uiState.value.generatedShareUrl ?: return
     _uiState.update { it.copy(revealLinkInput = shareUrl, activeTab = BurnBinTab.REVEAL) }
     checkSecretLink(shareUrl)
-  }
-
-  fun openWebLinkInApp(url: String) {
-    if (url.contains("/drop/", ignoreCase = true)) {
-      _uiState.update { it.copy(dropLinkInput = url, activeTab = BurnBinTab.DROP) }
-      checkDropLink(url)
-    } else {
-      _uiState.update { it.copy(revealLinkInput = url, activeTab = BurnBinTab.REVEAL) }
-      checkSecretLink(url)
-    }
   }
 
   fun switchToCreateFromReveal() {
@@ -1506,10 +1534,15 @@ class BurnBinViewModel(
     }
 
     if (_uiState.value.biometricRevealEnabled && state.cachedConsumed == null) {
+      appLockController.onRevealPromptStarted()
       authenticateForReveal(
         context = uiContext,
-        onSuccess = executeConsumeAndDecrypt,
+        onSuccess = {
+          appLockController.onRevealPromptFinished()
+          executeConsumeAndDecrypt()
+        },
         onErrorOrCancel = { errMsg ->
+          appLockController.onRevealPromptFinished()
           _uiState.update { s ->
             val currentPre = s.revealUiState as? RevealUiState.PreReveal ?: state
             s.copy(revealUiState = currentPre.copy(isRevealing = false, passphraseError = errMsg))

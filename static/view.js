@@ -27,6 +27,7 @@
       rawUrlKey = (hashParams.get("key") || queryParams.get("key") || "").trim();
     }
 
+    const hadQueryKey = queryParams.has("key");
     const isSplitLink = hashParams.get("split") === "1" || queryParams.get("split") === "1";
     const hasMalformedUrlKey = rawUrlKey.length > 0 && !HEX_KEY_REGEX.test(rawUrlKey);
     const urlKey = HEX_KEY_REGEX.test(rawUrlKey) ? rawUrlKey : null;
@@ -43,6 +44,7 @@
       urlKey,
       hasMalformedUrlKey,
       isSplitLink,
+      hadQueryKey,
     };
   }
 
@@ -93,11 +95,12 @@
       rawUrlKey = (hashParams.get("key") || queryParams.get("key") || "").trim();
     }
 
+    const hadQueryKey = queryParams.has("key");
     const isSplitLink = hashParams.get("split") === "1" || queryParams.get("split") === "1";
     const hasMalformedUrlKey = rawUrlKey.length > 0 && !HEX_KEY_REGEX.test(rawUrlKey);
     const urlKey = HEX_KEY_REGEX.test(rawUrlKey) ? rawUrlKey : null;
 
-    return { secretId, rawUrlKey, urlKey, hasMalformedUrlKey, isSplitLink };
+    return { secretId, rawUrlKey, urlKey, hasMalformedUrlKey, isSplitLink, hadQueryKey };
   }
 
   function parseKeyInput(rawInput) {
@@ -1198,7 +1201,7 @@
       els.clearSecretBtn.addEventListener("click", () => clearSecretView());
     }
 
-    async function loadSecret({ secretId, urlKey, rawUrlKey = "", hasMalformedUrlKey = false, isSplitLink = false }) {
+    async function loadSecret({ secretId, urlKey, rawUrlKey = "", hasMalformedUrlKey = false, isSplitLink = false, hadQueryKey = false }) {
       curtainMgr.reset();
       clipboardMgr.reset();
       revokeAllAttachments();
@@ -1269,6 +1272,10 @@
         } else {
           els.destructDetail.textContent = `This secret has ${meta.views_left} view(s) remaining before being permanently destroyed${chunkNote}.`;
         }
+      }
+
+      if (els.queryKeyWarning) {
+        els.queryKeyWarning.classList.toggle("is-hidden", !hadQueryKey);
       }
 
       if (els.manualKeyContainer) {
@@ -1377,6 +1384,7 @@
       preRevealHeading: document.getElementById("pre-reveal-heading"),
       preRevealExpiry: document.getElementById("pre-reveal-expiry"),
       destructDetail: document.getElementById("destruct-detail"),
+      queryKeyWarning: document.getElementById("query-key-warning"),
       manualKeyContainer: document.getElementById("manual-key-container"),
       manualKeyInput: document.getElementById("manual-key-input"),
       keyError: document.getElementById("key-error"),

@@ -52,6 +52,7 @@ import com.burnbin.app.theme.InfoTextLight
 import com.burnbin.app.theme.TextMuted
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
+import com.burnbin.app.theme.WarningPrimary
 import com.burnbin.app.ui.components.SecureDialogEffect
 import com.burnbin.app.ui.components.SelectableChip
 import com.burnbin.app.ui.components.burnBinTextFieldColors
@@ -63,6 +64,7 @@ fun VaultSettingsDialog(
   currentServerUrl: String,
   secureScreenEnabled: Boolean,
   autoClearClipboardEnabled: Boolean,
+  appLockEnabled: Boolean,
   biometricRevealEnabled: Boolean,
   trackingDisabled: Boolean,
   autoWipeScreenSeconds: Int,
@@ -75,6 +77,7 @@ fun VaultSettingsDialog(
     url: String,
     secureScreen: Boolean,
     autoClearClipboard: Boolean,
+    appLock: Boolean,
     biometricReveal: Boolean,
     disableTracking: Boolean,
     autoWipeSeconds: Int,
@@ -86,6 +89,7 @@ fun VaultSettingsDialog(
   var urlError by rememberSaveable { mutableStateOf<String?>(null) }
   var secureToggle by rememberSaveable { mutableStateOf(secureScreenEnabled) }
   var autoClearToggle by rememberSaveable { mutableStateOf(autoClearClipboardEnabled) }
+  var appLockToggle by rememberSaveable { mutableStateOf(appLockEnabled) }
   var biometricToggle by rememberSaveable { mutableStateOf(biometricRevealEnabled) }
   var disableTrackingToggle by rememberSaveable { mutableStateOf(trackingDisabled) }
   var autoWipeSec by rememberSaveable { mutableIntStateOf(autoWipeScreenSeconds) }
@@ -199,21 +203,45 @@ fun VaultSettingsDialog(
         )
 
         SettingsSwitchRow(
-          title = "Biometric / Lock to Reveal",
-          subtitle = "Require strong biometric or screen lock before burning a secret.",
-          checked = biometricToggle,
+          title = "Biometric / PIN to Open App",
+          subtitle = "Require biometrics or device PIN/screen lock when opening or returning to BurnBin.",
+          checked = appLockToggle,
           onCheckedChange = { wantEnabled ->
             if (wantEnabled && !canAuthenticateDeviceOrBiometric(context)) {
               Toast.makeText(
                 context,
-                "Set up a screen lock or strong biometric in Android Settings first.",
+                "Set up a screen lock, PIN, or strong biometric in Android Settings first.",
                 Toast.LENGTH_LONG,
               ).show()
             } else {
-              biometricToggle = wantEnabled
+              appLockToggle = wantEnabled
             }
           },
         )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          SettingsSwitchRow(
+            title = "Biometric / PIN to Reveal Secrets",
+            subtitle = "Require strong biometric or device screen lock before burning a secret.",
+            checked = biometricToggle,
+            onCheckedChange = { wantEnabled ->
+              if (wantEnabled && !canAuthenticateDeviceOrBiometric(context)) {
+                Toast.makeText(
+                  context,
+                  "Set up a screen lock or strong biometric in Android Settings first.",
+                  Toast.LENGTH_LONG,
+                ).show()
+              } else {
+                biometricToggle = wantEnabled
+              }
+            },
+          )
+          Text(
+            text = "Note: Only works inside the BurnBin Android app—not in a web browser. Use a passphrase to protect secrets opened in any browser.",
+            color = WarningPrimary,
+            fontSize = 11.sp,
+          )
+        }
 
         SettingsSwitchRow(
           title = "Hold-to-Reveal Privacy Curtain",
@@ -259,6 +287,7 @@ fun VaultSettingsDialog(
               urlInput,
               secureToggle,
               autoClearToggle,
+              appLockToggle,
               biometricToggle,
               disableTrackingToggle,
               autoWipeSec,

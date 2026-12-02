@@ -122,7 +122,6 @@ fun CreateSecretScreen(
   onToggleBurnReceipt: (Boolean) -> Unit,
   onLocalLabelChange: (String) -> Unit,
   onSubmitSecret: () -> Unit,
-  onSelectShareFormat: (Boolean) -> Unit,
   onCopyGeneratedLink: () -> Unit,
   onCopyGeneratedShareB: () -> Unit,
   onClearClipboardNow: () -> Unit,
@@ -134,6 +133,7 @@ fun CreateSecretScreen(
   onClearAllTrackedSecrets: () -> Unit,
   onStartSavingFile: () -> Unit,
   onFinishSavingFile: () -> Unit,
+  onBeforeExternalActivity: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -537,7 +537,10 @@ fun CreateSecretScreen(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
-                  onClick = { attachmentPickerLauncher.launch(arrayOf("*/*")) },
+                  onClick = {
+                    onBeforeExternalActivity()
+                    attachmentPickerLauncher.launch(arrayOf("*/*"))
+                  },
                   shape = RoundedCornerShape(8.dp),
                   border = BorderStroke(1.dp, BorderColor),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -959,48 +962,14 @@ fun CreateSecretScreen(
             )
           }
 
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(10.dp))
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Format:",
-              color = TextSecondary,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-            SelectableChip(
-              label = "🔒 Hash (#key=)",
-              selected = !state.useQueryKeyFormat,
-              onClick = { onSelectShareFormat(false) },
-            )
-            SelectableChip(
-              label = "💬 Compat (?key=)",
-              selected = state.useQueryKeyFormat,
-              onClick = { onSelectShareFormat(true) },
-            )
-          }
-
-          Spacer(modifier = Modifier.height(6.dp))
-
-          if (state.useQueryKeyFormat && !state.lastUsedPassphrase) {
-            AlertBox(
-              type = AlertType.WARNING,
-              title = "Compatibility Mode Warning:",
-              message = "?key= places the decryption key in the URL query string (visible to server/proxy HTTP logs). Pair with a passphrase or switch to #key=.",
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-          } else {
-            Text(
-              text = "Hash (#key=): Recommended — key stays purely client-side. Compat (?key=): prevents messaging apps from cutting at #.",
-              color = TextMuted,
-              fontSize = 11.sp,
-              lineHeight = 15.sp,
-            )
-          }
+          Text(
+            text = "🔒 Hash-Only (#key=): The decryption key stays strictly in the URL fragment and is never sent in HTTP requests.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+          )
 
           Spacer(modifier = Modifier.height(10.dp))
 
@@ -1127,7 +1096,10 @@ fun CreateSecretScreen(
             }
 
             Button(
-              onClick = { shareTextIntent(context, shareUrl) },
+              onClick = {
+                onBeforeExternalActivity()
+                shareTextIntent(context, shareUrl)
+              },
               shape = RoundedCornerShape(10.dp),
               colors =
                 ButtonDefaults.buttonColors(
@@ -1161,6 +1133,7 @@ fun CreateSecretScreen(
               val body =
                 "I shared an end-to-end encrypted secret with you via BurnBin.\n" +
                   "$viewsNote$passNote$splitNote\n$shareUrl"
+              onBeforeExternalActivity()
               shareTextIntent(context, body)
             },
             shape = RoundedCornerShape(10.dp),
@@ -1222,6 +1195,7 @@ fun CreateSecretScreen(
                 OutlinedButton(
                   onClick = {
                     pendingQrBitmap = bmp
+                    onBeforeExternalActivity()
                     onStartSavingFile()
                     saveQrLauncher.launch("burnbin-qr.png")
                   },
@@ -1232,7 +1206,10 @@ fun CreateSecretScreen(
                   Text(text = "💾 Save QR PNG", color = TextPrimary, fontSize = 12.sp)
                 }
                 OutlinedButton(
-                  onClick = { shareBitmapQr(context, bmp) },
+                  onClick = {
+                    onBeforeExternalActivity()
+                    shareBitmapQr(context, bmp)
+                  },
                   shape = RoundedCornerShape(8.dp),
                   border = BorderStroke(1.dp, BorderColor),
                   modifier = Modifier.weight(1f),
