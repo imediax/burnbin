@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#090d16">
+  <title>BurnBin — Dead-Drop Secret Submission</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="drop">
+  <header>
+    <div class="nav-container">
+      <a href="/" class="logo">
+        <span class="logo-flame" aria-hidden="true">🔥</span>
+        <span>BurnBin</span>
+      </a>
+      <span class="badge-e2ee">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        ECDH Dead-Drop
+      </span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Loading Card -->
+    <div class="card" id="drop-loading-card" aria-busy="true">
+      <h1 class="card-title" id="drop-loading-heading" tabindex="-1">Verifying Dead-Drop Request...</h1>
+      <p class="card-desc">Checking drop status and verifying recipient public key fingerprint.</p>
+    </div>
+
+    <!-- Error / Filled / Expired Card -->
+    <div class="card is-hidden" id="drop-error-card">
+      <h2 class="card-title card-title-danger" id="drop-error-heading" tabindex="-1">
+        Dead-Drop Unavailable
+      </h2>
+      <div class="alert-box alert-danger alert-mt" role="alert">
+        <span id="drop-error-message">This Dead-Drop request has expired, already received a submission, or has an invalid link.</span>
+      </div>
+      <a href="/" class="btn btn-secondary btn-mt">Go to BurnBin Home</a>
+    </div>
+
+    <!-- Drop Submission Form Card -->
+    <div class="card is-hidden" id="drop-submit-card">
+      <h1 class="card-title" id="drop-submit-heading" tabindex="-1">Submit Encrypted Secret</h1>
+      <p class="card-desc">
+        Someone requested a confidential secret from you. Your data is encrypted locally with their ECDH P-256 public key so only they can decrypt it.
+      </p>
+      <p id="drop-expiry" class="expiry-note is-hidden"></p>
+
+      <div class="fingerprint-box">
+        <div class="fingerprint-label">Verified Recipient Public Key Fingerprint (SHA-256):</div>
+        <div id="drop-pub-fingerprint" class="fingerprint-code"></div>
+        <small class="field-hint">
+          Your browser verified that the link&apos;s public key matches the fingerprint registered on the server. Confirm this fingerprint with the recipient if you need extra assurance.
+        </small>
+      </div>
+
+      <form id="drop-submit-form" novalidate>
+        <div class="form-group">
+          <div class="field-header-row">
+            <label for="drop-secret-text" class="label-inline">Secret Content</label>
+            <button type="button" id="drop-paste-btn" class="btn-mini">📋 Paste</button>
+          </div>
+          <textarea
+            id="drop-secret-text"
+            placeholder="Paste passwords, tokens, keys, or notes..."
+            autofocus
+          ></textarea>
+          <div class="char-counter">
+            <span id="drop-char-count">0</span>&nbsp;characters
+          </div>
+        </div>
+
+        <div class="form-group attachment-picker">
+          <div class="field-header-row">
+            <label for="drop-attachment-input" id="drop-attachment-limit-label" class="label-inline">
+              Optional Encrypted File Attachments
+            </label>
+            <button type="button" id="drop-clear-attachment-btn" class="btn-mini is-hidden">
+              ✕ Remove All
+            </button>
+          </div>
+          <input type="file" id="drop-attachment-input" class="file-input" multiple>
+          <div id="drop-attachment-info" class="attachment-meta is-hidden" role="status"></div>
+          <div id="drop-attachment-list" class="attachment-list is-hidden"></div>
+        </div>
+
+        <div id="drop-submit-error" class="alert-box alert-danger is-hidden" role="alert">
+          <span id="drop-submit-error-text"></span>
+        </div>
+
+        <button type="submit" id="drop-submit-btn" class="btn btn-primary">
+          <span id="drop-submit-btn-text">🔒 Encrypt &amp; Drop Secret</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- Submission Success Card -->
+    <div class="card is-hidden" id="drop-success-card">
+      <h2 class="card-title card-title-accent" id="drop-success-heading" tabindex="-1">
+        ✅ Encrypted Secret Delivered
+      </h2>
+      <p class="card-desc card-desc-spaced">
+        Your secret was encrypted for the recipient&apos;s public key and stored in the Dead-Drop. All plaintext and file data have been wiped from this browser.
+      </p>
+      <div class="alert-box alert-info">
+        <span>This Dead-Drop is now locked (`filled`). Only the requester holding the matching private key can decrypt and burn it.</span>
+      </div>
+      <a href="/" class="btn btn-secondary btn-mt">Create Your Own BurnBin Secret</a>
+    </div>
+  </main>
+
+  <footer>
+    <p>Zero-Knowledge BurnBin &bull; Built with standard Python &amp; Web Crypto &bull; No cookies or trackers</p>
+  </footer>
+
+  <script src="/static/wordlist.js"></script>
+  <script src="/static/shared.js"></script>
+  <script src="/static/crypto.js"></script>
+  <script src="/static/drop.js"></script>
+</body>
+</html>

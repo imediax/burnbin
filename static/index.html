@@ -11,257 +11,723 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-page="create">
   <header>
     <div class="nav-container">
       <a href="/" class="logo">
         <span class="logo-flame" aria-hidden="true">🔥</span>
         <span>BurnBin</span>
       </a>
-      <span class="badge-e2ee">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        Zero-Knowledge Encrypted
-      </span>
+      <div class="header-right">
+        <nav class="mode-tabs" role="tablist" aria-label="BurnBin workspace mode">
+          <button
+            type="button"
+            role="tab"
+            id="tab-create-btn"
+            class="mode-tab-btn is-active"
+            aria-selected="true"
+            aria-controls="panel-create"
+          >
+            Create
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-reveal-btn"
+            class="mode-tab-btn"
+            aria-selected="false"
+            aria-controls="panel-reveal"
+          >
+            Reveal
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-drop-btn"
+            class="mode-tab-btn"
+            aria-selected="false"
+            aria-controls="panel-drop"
+          >
+            Request Secret
+          </button>
+        </nav>
+        <span class="badge-e2ee">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Zero-Knowledge
+        </span>
+      </div>
     </div>
   </header>
 
   <main>
-    <!-- Creation Form Card -->
-    <div class="card" id="create-card">
-      <h1 class="card-title">Share a Self-Destructing Secret</h1>
-      <p class="card-desc">
-        Paste confidential data below. It will be encrypted locally in your browser before transmission and permanently wiped once viewed.
-      </p>
+    <!-- TAB PANEL 1: CREATE SECRET -->
+    <section id="panel-create" role="tabpanel" aria-labelledby="tab-create-btn">
+      <!-- Creation Form Card -->
+      <div class="card" id="create-card">
+        <h1 class="card-title">Share a Self-Destructing Secret</h1>
+        <p class="card-desc">
+          Encrypt confidential notes, credentials, or files locally in your browser before transmission. Permanently wiped once viewed.
+        </p>
 
-      <form id="secret-form" action="/api/secrets" method="POST" novalidate>
-        <div class="form-group">
-          <div class="field-header-row">
-            <label for="secret-text" class="label-inline">Secret Content (Passwords, API Keys, Notes)</label>
-            <div class="generator-controls">
-              <label for="pw-length-select" class="visually-hidden">Password length</label>
-              <select id="pw-length-select" class="select-compact" aria-label="Generated password length">
-                <option value="16">16 chars</option>
-                <option value="24" selected>24 chars</option>
-                <option value="32">32 chars</option>
-              </select>
-              <label class="checkbox-inline" for="pw-symbols-toggle">
-                <input type="checkbox" id="pw-symbols-toggle" checked>
-                <span>Symbols</span>
-              </label>
-              <button type="button" id="generate-secret-btn" class="btn btn-secondary btn-mini">
-                🎲 Generate
-              </button>
+        <form id="secret-form" action="/api/secrets" method="POST" novalidate>
+          <div class="form-group">
+            <label for="template-select">Secret Template</label>
+            <select id="template-select" name="template_kind">
+              <option value="text" selected>Plain Note</option>
+              <option value="env">.env Variables</option>
+              <option value="credentials">API / Login Credentials</option>
+              <option value="wifi">Wi-Fi Network (with scannable QR)</option>
+              <option value="recovery">Recovery Codes</option>
+            </select>
+          </div>
+
+          <!-- Freeform Textarea (Plain Note / .env / Recovery Codes) -->
+          <div class="form-group" id="text-template-group">
+            <div class="field-header-row">
+              <label for="secret-text" id="secret-text-label" class="label-inline">Secret Content (Passwords, API Keys, Notes)</label>
+              <div class="generator-controls">
+                <button type="button" id="paste-secret-btn" class="btn-mini">
+                  📋 Paste
+                </button>
+                <label for="pw-length-select" class="visually-hidden">Password length</label>
+                <select id="pw-length-select" class="select-compact" aria-label="Generated password length">
+                  <option value="16">16 chars</option>
+                  <option value="24" selected>24 chars</option>
+                  <option value="32">32 chars</option>
+                </select>
+                <label class="checkbox-inline" for="pw-symbols-toggle">
+                  <input type="checkbox" id="pw-symbols-toggle" checked>
+                  <span>Symbols</span>
+                </label>
+                <button type="button" id="generate-secret-btn" class="btn-mini">
+                  🎲 Generate
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="secret-text"
+              name="secret_text"
+              placeholder="e.g. sk_live_51Msz... (or attach encrypted files below)"
+              autofocus
+            ></textarea>
+            <div class="char-counter">
+              <span id="char-count">0</span>&nbsp;characters
             </div>
           </div>
-          <textarea
-            id="secret-text"
-            name="secret_text"
-            placeholder="e.g. sk_live_51Msz... (or attach an encrypted file below)"
-            autofocus
-          ></textarea>
-          <div class="char-counter">
-            <span id="char-count">0</span>&nbsp;characters
-          </div>
-        </div>
 
-        <div class="form-group attachment-picker">
-          <div class="field-header-row">
-            <label for="attachment-input" class="label-inline">Optional Encrypted File Attachment (Max 1 MB)</label>
-            <button type="button" id="clear-attachment-btn" class="btn btn-secondary btn-mini is-hidden">
-              ✕ Remove File
+          <!-- Credentials Template Fields -->
+          <div class="form-group is-hidden" id="credentials-template-group">
+            <div class="template-fields-grid">
+              <div>
+                <label for="cred-url">Service / Endpoint URL</label>
+                <input type="text" id="cred-url" placeholder="e.g. https://api.example.com" autocomplete="off">
+              </div>
+              <div>
+                <label for="cred-username">Username / Key ID</label>
+                <input type="text" id="cred-username" placeholder="e.g. admin@example.com" autocomplete="off">
+              </div>
+            </div>
+            <div class="form-group card-desc-mt">
+              <label for="cred-password">Password / API Secret</label>
+              <div class="passphrase-input-row">
+                <input type="password" id="cred-password" placeholder="Enter secret token or password" autocomplete="new-password">
+                <button type="button" id="toggle-cred-pw-btn" class="btn btn-secondary btn-compact" aria-pressed="false">Show</button>
+                <button type="button" id="gen-cred-pw-btn" class="btn btn-secondary btn-compact">🎲 Generate</button>
+              </div>
+            </div>
+            <div>
+              <label for="cred-notes">Notes (optional)</label>
+              <input type="text" id="cred-notes" placeholder="Environment, scopes, or rotation instructions" autocomplete="off">
+            </div>
+          </div>
+
+          <!-- Wi-Fi Template Fields -->
+          <div class="form-group is-hidden" id="wifi-template-group">
+            <div class="template-fields-grid">
+              <div>
+                <label for="wifi-ssid">Wi-Fi Network Name (SSID)</label>
+                <input type="text" id="wifi-ssid" placeholder="e.g. Office-Guest-5G" autocomplete="off">
+              </div>
+              <div>
+                <label for="wifi-security">Security Type</label>
+                <select id="wifi-security">
+                  <option value="WPA" selected>WPA / WPA2 / WPA3</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">Open (No Password)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group card-desc-mt" id="wifi-password-group">
+              <label for="wifi-password">Wi-Fi Password</label>
+              <div class="passphrase-input-row">
+                <input type="password" id="wifi-password" placeholder="Enter Wi-Fi passphrase" autocomplete="new-password">
+                <button type="button" id="toggle-wifi-pw-btn" class="btn btn-secondary btn-compact" aria-pressed="false">Show</button>
+              </div>
+            </div>
+            <label class="checkbox-group" for="wifi-hidden">
+              <input type="checkbox" id="wifi-hidden">
+              <span>Hidden SSID network</span>
+            </label>
+          </div>
+
+          <!-- Multi-File Attachment Picker -->
+          <div class="form-group attachment-picker">
+            <div class="field-header-row">
+              <label for="attachment-input" id="attachment-limit-label" class="label-inline">
+                Optional Encrypted File Attachments (Auto-chunks large uploads)
+              </label>
+              <button type="button" id="clear-attachment-btn" class="btn-mini is-hidden">
+                ✕ Remove All
+              </button>
+            </div>
+            <input type="file" id="attachment-input" name="attachment" class="file-input" multiple>
+            <div id="attachment-info" class="attachment-meta is-hidden" role="status"></div>
+            <div id="attachment-list" class="attachment-list is-hidden"></div>
+          </div>
+
+          <div class="options-grid">
+            <div class="option-item">
+              <label for="ttl-select">Expires After</label>
+              <select id="ttl-select" name="ttl_seconds">
+                <option value="300">5 minutes</option>
+                <option value="600">10 minutes</option>
+                <option value="3600" selected>1 hour</option>
+                <option value="86400">24 hours</option>
+                <option value="604800">7 days</option>
+                <option value="2592000">30 days</option>
+              </select>
+            </div>
+
+            <div class="option-item">
+              <label for="views-select">Destruction Rule</label>
+              <select id="views-select" name="max_views">
+                <option value="1" selected>Burn after 1 view (Single-use)</option>
+                <option value="3">Burn after 3 views</option>
+                <option value="5">Burn after 5 views</option>
+                <option value="10">Burn after 10 views</option>
+                <option value="20">Burn after 20 views</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-group" for="passphrase-toggle">
+              <input type="checkbox" id="passphrase-toggle">
+              <span>Protect with a custom passphrase (optional)</span>
+            </label>
+            <div id="passphrase-wrapper" class="passphrase-wrapper is-hidden">
+              <label for="passphrase-input" class="visually-hidden">Custom passphrase</label>
+              <div class="passphrase-input-row">
+                <input
+                  type="password"
+                  id="passphrase-input"
+                  name="passphrase"
+                  placeholder="Enter a secret passphrase"
+                  autocomplete="new-password"
+                  aria-describedby="passphrase-help passphrase-strength-label"
+                >
+                <button type="button" id="toggle-passphrase-btn" class="btn btn-secondary btn-compact" aria-pressed="false">
+                  Show
+                </button>
+                <button type="button" id="generate-passphrase-btn" class="btn btn-secondary btn-compact">
+                  🎲 Generate
+                </button>
+              </div>
+              <div id="passphrase-strength-row" class="strength-row is-hidden">
+                <div class="strength-track" aria-hidden="true">
+                  <div id="passphrase-strength-bar" class="strength-bar"></div>
+                </div>
+                <span id="passphrase-strength-label" class="strength-label" role="status"></span>
+              </div>
+              <small id="passphrase-help" class="field-hint">
+                The recipient will be required to enter this passphrase to decrypt the content.
+              </small>
+            </div>
+
+            <label class="checkbox-group" for="split-secret-toggle">
+              <input type="checkbox" id="split-secret-toggle">
+              <span>2-Channel Split-Secret Mode (link carries Share A; you send Share B separately)</span>
+            </label>
+
+            <label class="checkbox-group" for="receipt-toggle">
+              <input type="checkbox" id="receipt-toggle">
+              <span>Enable Burn Receipt (let me verify if secret was consumed, revoked, or expired)</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label for="secret-label">Local Tracker Label (optional — stored only on your device, never sent to server)</label>
+            <input
+              type="text"
+              id="secret-label"
+              name="secret_label"
+              maxlength="80"
+              placeholder="e.g. Staging API key for Alex"
+              autocomplete="off"
+            >
+          </div>
+
+          <!-- Collapsible What Leaves Your Device Inspector -->
+          <details class="inspector-details" id="inspector-details">
+            <summary>🔍 What Leaves Your Device (Live Payload Inspector)</summary>
+            <div class="inspector-body">
+              <div class="inspector-grid">
+                <div class="inspector-cell">
+                  <span class="inspector-label">Plaintext + Files</span>
+                  <span class="inspector-value" id="inspector-plain-size">0 B</span>
+                </div>
+                <div class="inspector-cell">
+                  <span class="inspector-label">Est. Encrypted Upload</span>
+                  <span class="inspector-value" id="inspector-upload-size">0 B</span>
+                </div>
+                <div class="inspector-cell">
+                  <span class="inspector-label">Server Limit</span>
+                  <span class="inspector-value" id="inspector-limit-size">1.00 MB (25 MB chunked)</span>
+                </div>
+                <div class="inspector-cell">
+                  <span class="inspector-label">Upload Mode</span>
+                  <span class="inspector-value" id="inspector-mode">Single Request</span>
+                </div>
+              </div>
+              <p>
+                <strong>Sent to server:</strong> AES-256-GCM ciphertext, IV, optional PBKDF2 salt header, TTL, and view limit.
+                <strong>Never leaves your device:</strong> decryption key, Share B, passphrase, local label, or plaintext.
+              </p>
+            </div>
+          </details>
+
+          <div id="create-error-banner" class="alert-box alert-danger is-hidden" role="alert">
+            <span id="create-error-text"></span>
+          </div>
+
+          <div id="create-progress-box" class="progress-status-box is-hidden" role="status">
+            <span id="create-progress-label" class="progress-status-label">Encrypting locally…</span>
+            <progress id="create-progress-bar" class="upload-progress" max="100" value="0"></progress>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="submit-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="submit-btn-text">Create Encrypted Secret Link</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Success Result Card -->
+      <div class="card result-card is-hidden" id="result-card">
+        <h2 class="card-title" id="result-heading" tabindex="-1">🔥 Secret Created &amp; Armed</h2>
+        <p class="card-desc">
+          Your secret has been encrypted and stored. Share this one-time link with your recipient:
+        </p>
+        <p id="result-expiry" class="expiry-note is-hidden"></p>
+
+        <fieldset class="format-fieldset">
+          <legend class="format-legend">Link Format</legend>
+          <div class="link-format-grid">
+            <button
+              type="button"
+              id="format-hash-btn"
+              class="format-option-btn is-selected"
+              aria-pressed="true"
+            >
+              <span class="format-option-title">
+                <span>🔒 Hash-Only (#key=)</span>
+                <span class="format-option-badge" aria-hidden="true">Selected</span>
+              </span>
+              <span class="format-option-desc">
+                Recommended — keeps the key strictly in your browser&apos;s URL fragment so it&apos;s never included in HTTP requests or server logs.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              id="format-query-btn"
+              class="format-option-btn"
+              aria-pressed="false"
+            >
+              <span class="format-option-title">
+                <span>💬 Compatibility Mode (?key=)</span>
+                <span class="format-option-badge" aria-hidden="true">Selected</span>
+              </span>
+              <span class="format-option-desc">
+                Compatibility Mode — key appears in HTTP request URLs/proxy logs; pair with a passphrase.
+              </span>
             </button>
           </div>
-          <input type="file" id="attachment-input" name="attachment" class="file-input">
-          <div id="attachment-info" class="attachment-meta is-hidden"></div>
+        </fieldset>
+
+        <div id="query-key-warning" class="alert-box alert-warning is-hidden" role="status">
+          <span>⚠️ <strong>Compatibility Mode Active:</strong> <code>?key=</code> transmits the link key in HTTP request URLs. Pair with a strong passphrase or switch to <code>#key=</code> for strict zero-knowledge transport.</span>
         </div>
 
-        <div class="options-grid">
-          <div class="option-item">
-            <label for="ttl-select">Expires After</label>
-            <select id="ttl-select" name="ttl_seconds">
-              <option value="300">5 minutes</option>
-              <option value="600">10 minutes</option>
-              <option value="3600" selected>1 hour</option>
-              <option value="86400">24 hours</option>
-              <option value="604800">7 days</option>
-              <option value="2592000">30 days</option>
-            </select>
-          </div>
-
-          <div class="option-item">
-            <label for="views-select">Destruction Rule</label>
-            <select id="views-select" name="max_views">
-              <option value="1" selected>Burn after 1 view (Single-use)</option>
-              <option value="3">Burn after 3 views</option>
-              <option value="5">Burn after 5 views</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="checkbox-group" for="passphrase-toggle">
-            <input type="checkbox" id="passphrase-toggle">
-            <span>Protect with a custom passphrase (optional)</span>
-          </label>
-          <div id="passphrase-wrapper" class="passphrase-wrapper is-hidden">
-            <label for="passphrase-input" class="visually-hidden">Custom passphrase</label>
-            <div class="passphrase-input-row">
-              <input
-                type="password"
-                id="passphrase-input"
-                name="passphrase"
-                placeholder="Enter a secret passphrase"
-                autocomplete="new-password"
-                aria-describedby="passphrase-help passphrase-strength-label"
-              >
-              <button type="button" id="toggle-passphrase-btn" class="btn btn-secondary btn-compact" aria-pressed="false">
-                Show
-              </button>
-              <button type="button" id="generate-passphrase-btn" class="btn btn-secondary btn-compact">
-                🎲 Generate
-              </button>
-            </div>
-            <div id="passphrase-strength-row" class="strength-row is-hidden">
-              <div class="strength-track" aria-hidden="true">
-                <div id="passphrase-strength-bar" class="strength-bar"></div>
-              </div>
-              <span id="passphrase-strength-label" class="strength-label" role="status"></span>
-            </div>
-            <small id="passphrase-help" class="field-hint">
-              The recipient will be required to enter this passphrase to decrypt the content.
-            </small>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="secret-label">Local Tracker Label (optional — stored only on your device, never sent to server)</label>
+        <div class="link-input-group">
+          <label for="secret-link-input" class="visually-hidden">Generated one-time secret link</label>
           <input
             type="text"
-            id="secret-label"
-            name="secret_label"
-            maxlength="80"
-            placeholder="e.g. Staging API key for Alex"
-            autocomplete="off"
+            id="secret-link-input"
+            class="link-input"
+            readonly
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
           >
-        </div>
-
-        <div id="create-error-banner" class="alert-box alert-danger is-hidden" role="alert">
-          <span id="create-error-text"></span>
-        </div>
-
-        <button type="submit" class="btn btn-primary" id="submit-btn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span id="submit-btn-text">Create Encrypted Secret Link</span>
-        </button>
-      </form>
-    </div>
-
-    <!-- Success Result Card -->
-    <div class="card result-card is-hidden" id="result-card">
-      <h2 class="card-title">🔥 Secret Created &amp; Armed</h2>
-      <p class="card-desc">
-        Your secret has been encrypted and stored. Share this one-time link with your recipient:
-      </p>
-      <p id="result-expiry" class="expiry-note is-hidden"></p>
-
-      <fieldset class="format-fieldset">
-        <legend class="format-legend">Link Format</legend>
-        <div class="link-format-grid">
-          <button
-            type="button"
-            id="format-query-btn"
-            class="format-option-btn is-selected"
-            aria-pressed="true"
-          >
-            <span class="format-option-title">
-              <span>💬 Chat-Safe (?key=)</span>
-              <span class="format-option-badge">Selected</span>
-            </span>
-            <span class="format-option-desc">
-              Recommended for WhatsApp, SMS &amp; chat apps so they don&apos;t strip or shorten the key when tapped.
-            </span>
+          <button type="button" class="btn btn-secondary" id="copy-btn" aria-label="Copy secret link">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-text">Copy</span>
           </button>
-
-          <button
-            type="button"
-            id="format-hash-btn"
-            class="format-option-btn"
-            aria-pressed="false"
-          >
-            <span class="format-option-title">
-              <span>🔒 Hash-Only (#key=)</span>
-              <span class="format-option-badge">Selected</span>
-            </span>
-            <span class="format-option-desc">
-              Maximum privacy — keeps the key strictly in your browser&apos;s URL fragment so it&apos;s never included in HTTP requests.
-            </span>
+          <button type="button" class="btn btn-secondary" id="copy-note-btn">
+            <span id="copy-note-text">✉️ Copy + Note</span>
+          </button>
+          <button type="button" class="btn btn-secondary is-hidden" id="web-share-btn">
+            📤 Share
           </button>
         </div>
-      </fieldset>
 
-      <div class="link-input-group">
-        <label for="secret-link-input" class="visually-hidden">Generated one-time secret link</label>
-        <input
-          type="text"
-          id="secret-link-input"
-          class="link-input"
-          readonly
-          autocorrect="off"
-          autocapitalize="none"
-          spellcheck="false"
-        >
-        <button type="button" class="btn btn-secondary" id="copy-btn" aria-label="Copy secret link">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          <span id="copy-text">Copy</span>
-        </button>
-        <button type="button" class="btn btn-secondary" id="copy-note-btn">
-          ✉️ Copy + Note
-        </button>
+        <!-- 2-Channel Split Share B Output -->
+        <div id="result-split-card" class="split-share-card is-hidden">
+          <div class="split-share-title">🧩 Second-Channel Key (Share B) — Send via a Separate App</div>
+          <p class="sent-secret-meta">
+            The link above only carries Share A. Your recipient needs BOTH the link and Share B below to decrypt. Losing either makes the secret unrecoverable.
+          </p>
+          <div id="result-share-b-value" class="split-share-value"></div>
+          <div>
+            <button type="button" id="copy-share-b-btn" class="btn btn-secondary btn-compact">
+              <span id="copy-share-b-text">Copy Share B</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="qr-error-banner" class="alert-box alert-danger is-hidden" role="alert">
+          <span id="qr-error-text"></span>
+        </div>
+
+        <details class="qr-details" id="qr-details">
+          <summary>📱 Show QR Code (for in-person / second device scan)</summary>
+          <div class="qr-body">
+            <div id="qr-container" class="qr-box"></div>
+            <button type="button" id="download-qr-btn" class="btn btn-secondary btn-compact">
+              ⬇ Download QR PNG
+            </button>
+          </div>
+        </details>
+
+        <div class="alert-box alert-warning">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div>
+            <strong>Burn Warning:</strong> The server will permanently delete this secret once the view limit is reached. Do not open the link yourself if you selected 1 view!
+          </div>
+        </div>
+
+        <div class="result-footer-actions">
+          <button type="button" class="btn btn-secondary btn-full" id="new-secret-btn">
+            Create Another Secret
+          </button>
+        </div>
       </div>
 
-      <details class="qr-details" id="qr-details">
-        <summary>📱 Show QR Code (for in-person / second device scan)</summary>
-        <div class="qr-body">
-          <div id="qr-container" class="qr-box"></div>
-          <button type="button" id="download-qr-btn" class="btn btn-secondary btn-compact">
-            ⬇ Download QR PNG
-          </button>
+      <!-- Local Sent Secrets Tracker & Early Revocation -->
+      <details class="card sent-panel" id="sent-secrets-panel">
+        <summary class="sent-summary">
+          <span>📜 Sent Secrets Tracker (<span id="sent-count">0</span>) — Check Status / Burn Now</span>
+        </summary>
+        <div class="sent-panel-body">
+          <p class="card-desc sent-panel-desc">
+            Only non-secret metadata (ID, expiry, revocation token, and optional receipt token) is saved in your browser. Neither your secret nor the decryption key is ever stored here.
+          </p>
+          <div class="sent-tracker-controls">
+            <label class="checkbox-inline" for="disable-tracking-toggle">
+              <input type="checkbox" id="disable-tracking-toggle">
+              <span>Don&apos;t track sent secrets on this device</span>
+            </label>
+            <button type="button" id="clear-all-history-btn" class="btn-mini btn-danger-mini">
+              🗑️ Clear All History
+            </button>
+          </div>
+          <div id="sent-tracker-error" class="alert-box alert-danger is-hidden" role="alert"></div>
+          <div id="sent-secrets-list" class="sent-secrets-list"></div>
         </div>
       </details>
+    </section>
 
-      <div class="alert-box alert-warning">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        <div>
-          <strong>Burn Warning:</strong> The server will permanently delete this secret once the view limit is reached. Do not open the link yourself if you selected 1 view!
+    <!-- TAB PANEL 2: REVEAL SECRET -->
+    <section id="panel-reveal" role="tabpanel" aria-labelledby="tab-reveal-btn" class="is-hidden">
+      <div class="card" id="home-reveal-lookup-card">
+        <h1 class="card-title">Open a BurnBin Secret Link</h1>
+        <p class="card-desc">
+          Paste a BurnBin link or secret ID directly in the PWA. Checking status never burns the secret until you click Reveal.
+        </p>
+        <form id="home-reveal-lookup-form" novalidate>
+          <div class="form-group">
+            <label for="pwa-reveal-link-input">Secret Link or ID</label>
+            <div class="link-input-group">
+              <input
+                type="text"
+                id="pwa-reveal-link-input"
+                class="mono-input"
+                placeholder="https://.../secret/...#key=... or secret ID"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              >
+              <button type="submit" id="pwa-reveal-load-btn" class="btn btn-secondary">
+                Inspect Secret
+              </button>
+            </div>
+            <div id="pwa-reveal-lookup-error" class="field-error is-hidden" role="alert"></div>
+          </div>
+        </form>
+      </div>
+
+      <div class="card is-hidden" id="home-loading-card" aria-busy="true">
+        <h2 class="card-title" id="home-loading-heading" tabindex="-1">Checking Secret Vault...</h2>
+        <p class="card-desc">Verifying status and encryption envelope.</p>
+      </div>
+
+      <div class="card is-hidden" id="home-cleared-card">
+        <h2 class="card-title card-title-accent" id="home-cleared-heading" tabindex="-1">🔒 Secret Cleared from View</h2>
+        <p class="card-desc card-desc-spaced" id="home-cleared-reason">
+          The decrypted secret has been wiped from this screen and browser memory.
+        </p>
+      </div>
+
+      <div class="card is-hidden" id="home-error-card">
+        <h2 class="card-title card-title-danger" id="home-error-heading" tabindex="-1">Secret Not Found or Destroyed</h2>
+        <div class="alert-box alert-danger alert-mt" role="alert">
+          <span id="home-error-message">This secret may have already been viewed and permanently burned, or it has expired.</span>
         </div>
       </div>
 
-      <div class="result-footer-actions">
-        <button type="button" class="btn btn-secondary btn-full" id="new-secret-btn">
-          Create Another Secret
+      <div class="card is-hidden" id="home-pre-reveal-card">
+        <h2 class="card-title" id="home-pre-reveal-heading" tabindex="-1">Confidential Secret Waiting</h2>
+        <p id="home-pre-reveal-expiry" class="expiry-note is-hidden"></p>
+        <div class="alert-box alert-warning">
+          <div>
+            <strong>Self-Destruct Notice:</strong>
+            <span id="home-destruct-detail">This secret will be destroyed once viewed.</span>
+          </div>
+        </div>
+
+        <div id="home-manual-key-container" class="manual-key-box is-hidden">
+          <label for="home-manual-key-input" class="manual-key-label">🔑 256-Bit Decryption Key Needed:</label>
+          <input
+            type="text"
+            id="home-manual-key-input"
+            class="mono-input"
+            placeholder="Paste 64-character key or original link"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+          >
+          <div id="home-key-error" class="field-error is-hidden" role="alert"></div>
+        </div>
+
+        <div id="home-split-share-b-container" class="manual-key-box is-hidden">
+          <label for="home-split-share-b-input" class="manual-key-label">🧩 Second-Channel Key Share (Share B):</label>
+          <input
+            type="text"
+            id="home-split-share-b-input"
+            class="mono-input"
+            placeholder="Paste Share B sent via your second channel"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+          >
+          <div id="home-split-share-b-error" class="field-error is-hidden" role="alert"></div>
+        </div>
+
+        <div id="home-passphrase-container" class="passphrase-container is-hidden">
+          <label for="home-decrypt-passphrase">Enter Secret Passphrase:</label>
+          <div class="passphrase-input-row">
+            <input
+              type="password"
+              id="home-decrypt-passphrase"
+              placeholder="Required by the sender"
+              autocomplete="current-password"
+            >
+            <button type="button" id="home-toggle-passphrase-btn" class="btn btn-secondary btn-compact" aria-pressed="false">Show</button>
+          </div>
+          <div id="home-passphrase-error" class="field-error is-hidden" role="alert"></div>
+        </div>
+
+        <div id="home-reveal-progress-box" class="progress-status-box is-hidden" role="status">
+          <span id="home-reveal-progress-label" class="progress-status-label">Decrypting…</span>
+          <progress id="home-reveal-progress-bar" class="upload-progress" max="100" value="0"></progress>
+        </div>
+
+        <button type="button" id="home-reveal-btn" class="btn btn-danger btn-full">
+          <span id="home-reveal-btn-text">Reveal Secret Now</span>
         </button>
       </div>
-    </div>
 
-    <!-- Local Sent Secrets Tracker & Early Revocation -->
-    <details class="card sent-panel" id="sent-secrets-panel">
-      <summary class="sent-summary">
-        <span>📜 Sent Secrets Tracker (<span id="sent-count">0</span>) — Check Status / Burn Now</span>
-      </summary>
-      <div class="sent-panel-body">
-        <p class="card-desc sent-panel-desc">
-          Only non-secret metadata (ID, expiry, and revocation token) is saved in your browser. Neither your secret nor the decryption key is ever stored here.
-        </p>
-        <div id="sent-tracker-error" class="alert-box alert-danger is-hidden" role="alert"></div>
-        <div id="sent-secrets-list" class="sent-secrets-list"></div>
+      <div class="card is-hidden" id="home-revealed-card">
+        <div class="revealed-header">
+          <h2 class="card-title" id="home-revealed-heading" tabindex="-1">🔓 Decrypted Secret</h2>
+          <span class="destroyed-stamp" id="home-status-stamp">🔥 DESTROYED</span>
+        </div>
+
+        <div class="alert-box alert-info" id="home-destruction-banner">
+          <span id="home-destruction-text">This secret has been burned and completely purged from the server database.</span>
+        </div>
+
+        <div class="curtain-controls">
+          <div class="curtain-btn-group">
+            <button type="button" id="home-curtain-hold-btn" class="btn-mini">👁️ Hold to Peek</button>
+            <button type="button" id="home-curtain-toggle-btn" class="btn-mini" aria-pressed="true">🔓 Unlock View</button>
+          </div>
+          <div class="auto-wipe-controls">
+            <label for="home-auto-wipe-select" class="label-inline">Auto-wipe:</label>
+            <select id="home-auto-wipe-select" class="select-compact" aria-label="Auto-wipe screen timer">
+              <option value="0">Off</option>
+              <option value="30">30s</option>
+              <option value="60" selected>60s</option>
+              <option value="300">5m</option>
+            </select>
+            <span id="home-auto-wipe-countdown" class="clipboard-countdown" role="status"></span>
+            <label class="checkbox-inline" for="home-wipe-on-hide-toggle">
+              <input type="checkbox" id="home-wipe-on-hide-toggle">
+              <span>Wipe on tab switch</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="curtained-wrapper">
+          <div id="home-revealed-secret-body" class="curtained-body is-curtained">
+            <div class="secret-display" id="home-secret-content"></div>
+            <div id="home-structured-reveal-container" class="is-hidden"></div>
+            <div id="home-attachments-container" class="is-hidden"></div>
+          </div>
+          <div id="home-curtain-overlay" class="curtain-overlay">
+            <button type="button" id="home-curtain-overlay-btn" class="btn btn-secondary btn-compact">
+              👁️ Hold or Click Unlock to View Secret
+            </button>
+          </div>
+        </div>
+
+        <div class="revealed-actions">
+          <button type="button" class="btn btn-primary btn-copy-flex" id="home-copy-secret-btn">
+            <span id="home-copy-secret-text">Copy to Clipboard</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-clear-flex" id="home-clear-secret-btn">✕ Clear</button>
+        </div>
+
+        <div id="home-clipboard-status-row" class="clipboard-status-row is-hidden">
+          <span id="home-clipboard-countdown" class="clipboard-countdown"></span>
+          <button type="button" id="home-clear-clipboard-btn" class="btn btn-secondary btn-compact">🧹 Clear Clipboard Now</button>
+        </div>
+        <span id="home-clipboard-announce" class="visually-hidden" role="status"></span>
       </div>
-    </details>
+    </section>
+
+    <!-- TAB PANEL 3: REQUEST SECRET (DEAD-DROP) -->
+    <section id="panel-drop" role="tabpanel" aria-labelledby="tab-drop-btn" class="is-hidden">
+      <div class="card" id="drop-create-card">
+        <h1 class="card-title">Request a Secret via Dead-Drop</h1>
+        <p class="card-desc">
+          Generate a one-time ECDH P-256 Dead-Drop link. Your private decryption key stays on this device; the sender encrypts directly for your public key.
+        </p>
+
+        <form id="drop-form" novalidate>
+          <div class="options-grid">
+            <div class="option-item">
+              <label for="drop-label">Local Request Label (stays on this device)</label>
+              <input
+                type="text"
+                id="drop-label"
+                maxlength="80"
+                placeholder="e.g. Prod DB credentials from Sam"
+                autocomplete="off"
+              >
+            </div>
+            <div class="option-item">
+              <label for="drop-ttl-select">Request Expires After</label>
+              <select id="drop-ttl-select">
+                <option value="600">10 minutes</option>
+                <option value="3600" selected>1 hour</option>
+                <option value="86400">24 hours</option>
+                <option value="604800">7 days</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="drop-create-error" class="alert-box alert-danger is-hidden" role="alert"></div>
+
+          <button type="submit" id="create-drop-btn" class="btn btn-primary">
+            <span id="create-drop-btn-text">📥 Generate One-Time Dead-Drop Link</span>
+          </button>
+        </form>
+      </div>
+
+      <div class="card is-hidden" id="drop-result-card">
+        <h2 class="card-title" id="drop-result-heading" tabindex="-1">📥 Dead-Drop Link Ready</h2>
+        <p class="card-desc">
+          Send this link to the person sending you a secret. They can submit once, and only this browser can decrypt it.
+        </p>
+        <p id="drop-result-expiry" class="expiry-note is-hidden"></p>
+
+        <div class="fingerprint-box">
+          <div class="fingerprint-label">Public Key Fingerprint (verify out-of-band if needed):</div>
+          <div id="drop-result-fingerprint" class="fingerprint-code"></div>
+        </div>
+
+        <div class="link-input-group">
+          <label for="drop-link-input" class="visually-hidden">Dead-Drop request link</label>
+          <input
+            type="text"
+            id="drop-link-input"
+            class="link-input"
+            readonly
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+          >
+          <button type="button" id="copy-drop-link-btn" class="btn btn-secondary">
+            <span id="copy-drop-link-text">Copy</span>
+          </button>
+          <button type="button" id="web-share-drop-btn" class="btn btn-secondary is-hidden">
+            📤 Share
+          </button>
+        </div>
+
+        <div id="drop-qr-error" class="alert-box alert-danger is-hidden" role="alert"></div>
+        <details class="qr-details" id="drop-qr-details">
+          <summary>📱 Show Dead-Drop QR Code</summary>
+          <div class="qr-body">
+            <div id="drop-qr-container" class="qr-box"></div>
+          </div>
+        </details>
+
+        <button type="button" id="new-drop-btn" class="btn btn-secondary btn-full">
+          Create Another Dead-Drop Request
+        </button>
+      </div>
+
+      <details class="card sent-panel" id="drops-tracker-panel" open>
+        <summary class="sent-summary">
+          <span>📥 My Dead-Drop Requests (<span id="drops-count">0</span>) — Check / Decrypt / Burn</span>
+        </summary>
+        <div class="sent-panel-body">
+          <p class="card-desc sent-panel-desc">
+            Your ECDH private keys and read tokens are stored only in this browser&apos;s local storage so you can decrypt incoming submissions.
+          </p>
+          <div class="sent-tracker-controls">
+            <span class="sent-secret-meta">Private keys are wiped once a submission is decrypted.</span>
+            <button type="button" id="clear-all-drops-btn" class="btn-mini btn-danger-mini">
+              🗑️ Clear All Drops
+            </button>
+          </div>
+          <div id="drops-tracker-error" class="alert-box alert-danger is-hidden" role="alert"></div>
+          <div id="drops-list" class="sent-secrets-list"></div>
+        </div>
+      </details>
+    </section>
 
     <!-- Security Highlights -->
     <div class="security-points">
       <div class="security-item">
         <h4>🔒 End-to-End Encrypted</h4>
-        <p>Encryption happens in your browser with AES-256-GCM. Use Hash-Only (#key=) to keep the key purely client-side, or Chat-Safe (?key=) so messaging apps don't trim the link.</p>
+        <p>Encryption happens in your browser with AES-256-GCM (v3). Hash-Only (#key=) keeps the key purely client-side and out of server logs.</p>
       </div>
       <div class="security-item">
         <h4>🔥 True Burn-on-Read</h4>
@@ -269,7 +735,7 @@
       </div>
       <div class="security-item">
         <h4>⏱️ Automatic TTL Purge</h4>
-        <p>Unopened secrets expire automatically and are cleaned up by a continuous background process.</p>
+        <p>Unopened secrets and dead-drops expire automatically and are cleaned up by a continuous background process.</p>
       </div>
     </div>
   </main>
@@ -279,8 +745,10 @@
   </footer>
 
   <script src="/static/qr.js"></script>
+  <script src="/static/wordlist.js"></script>
   <script src="/static/shared.js"></script>
   <script src="/static/crypto.js"></script>
+  <script src="/static/view.js"></script>
   <script src="/static/create.js"></script>
 </body>
 </html>

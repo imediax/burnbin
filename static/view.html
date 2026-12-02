@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-page="view">
   <header>
     <div class="nav-container">
       <a href="/" class="logo">
@@ -40,14 +40,14 @@
     </div>
 
     <!-- Loading State -->
-    <div class="card" id="loading-card">
-      <h1 class="card-title">Checking Secret Vault...</h1>
+    <div class="card" id="loading-card" aria-busy="true">
+      <h1 class="card-title" id="loading-heading" tabindex="-1">Checking Secret Vault...</h1>
       <p class="card-desc">Verifying status and encryption envelope.</p>
     </div>
 
     <!-- Cleared State -->
     <div class="card is-hidden" id="cleared-card">
-      <h2 class="card-title card-title-accent">
+      <h2 class="card-title card-title-accent" id="cleared-heading" tabindex="-1">
         🔒 Secret Cleared from View
       </h2>
       <p class="card-desc card-desc-spaced">
@@ -58,7 +58,7 @@
 
     <!-- Error / Burned / Expired State -->
     <div class="card is-hidden" id="error-card">
-      <h2 class="card-title card-title-danger">
+      <h2 class="card-title card-title-danger" id="error-heading" tabindex="-1">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
         Secret Not Found or Destroyed
       </h2>
@@ -73,7 +73,7 @@
 
     <!-- Confirmation / Pre-reveal Warning Card -->
     <div class="card is-hidden" id="pre-reveal-card">
-      <h1 class="card-title">Confidential Secret Waiting</h1>
+      <h1 class="card-title" id="pre-reveal-heading" tabindex="-1">Confidential Secret Waiting</h1>
       <p class="card-desc">
         A self-destructing secret has been delivered for you.
       </p>
@@ -107,16 +107,51 @@
         </small>
       </div>
 
+      <!-- 2-Channel Split-Secret Share B -->
+      <div id="split-share-b-container" class="manual-key-box is-hidden">
+        <label for="split-share-b-input" class="manual-key-label">🧩 Second-Channel Key Share (Share B):</label>
+        <input
+          type="text"
+          id="split-share-b-input"
+          class="mono-input"
+          placeholder="Paste Share B sent via your second channel"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-describedby="split-share-b-error split-share-b-help"
+        >
+        <div id="split-share-b-error" class="field-error is-hidden" role="alert"></div>
+        <small id="split-share-b-help" class="field-hint">
+          The sender enabled 2-Channel Split-Secret mode. Both the link (Share A) and Share B are required to decrypt.
+        </small>
+      </div>
+
       <div id="passphrase-container" class="passphrase-container is-hidden">
         <label for="decrypt-passphrase">Enter Secret Passphrase:</label>
-        <input
-          type="password"
-          id="decrypt-passphrase"
-          placeholder="Required by the sender"
-          autocomplete="current-password"
-          aria-describedby="passphrase-error"
-        >
+        <div class="passphrase-input-row">
+          <input
+            type="password"
+            id="decrypt-passphrase"
+            placeholder="Required by the sender"
+            autocomplete="current-password"
+            aria-describedby="passphrase-error"
+          >
+          <button
+            type="button"
+            id="toggle-decrypt-passphrase-btn"
+            class="btn btn-secondary btn-compact"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
         <div id="passphrase-error" class="field-error is-hidden" role="alert"></div>
+      </div>
+
+      <div id="reveal-progress-box" class="progress-status-box is-hidden" role="status">
+        <span id="reveal-progress-label" class="progress-status-label">Decrypting...</span>
+        <progress id="reveal-progress-bar" class="upload-progress" max="100" value="0"></progress>
       </div>
 
       <button type="button" id="reveal-btn" class="btn btn-danger btn-full">
@@ -128,7 +163,7 @@
     <!-- Revealed Secret Card -->
     <div class="card is-hidden" id="revealed-card">
       <div class="revealed-header">
-        <h2 class="card-title">🔓 Decrypted Secret</h2>
+        <h2 class="card-title" id="revealed-heading" tabindex="-1">🔓 Decrypted Secret</h2>
         <span class="destroyed-stamp" id="status-stamp">🔥 DESTROYED</span>
       </div>
 
@@ -137,17 +172,42 @@
         <span id="destruction-text">This secret has been burned and completely purged from the server database.</span>
       </div>
 
-      <div class="secret-display" id="secret-content"></div>
+      <!-- Privacy Curtain & Auto-Wipe Controls -->
+      <div class="curtain-controls">
+        <div class="curtain-btn-group">
+          <button type="button" id="curtain-hold-btn" class="btn-mini">
+            👁️ Hold to Peek
+          </button>
+          <button type="button" id="curtain-toggle-btn" class="btn-mini" aria-pressed="true">
+            🔓 Unlock View
+          </button>
+        </div>
+        <div class="auto-wipe-controls">
+          <label for="auto-wipe-select" class="label-inline">Auto-wipe:</label>
+          <select id="auto-wipe-select" class="select-compact" aria-label="Auto-wipe screen timer">
+            <option value="0">Off</option>
+            <option value="30">30s</option>
+            <option value="60" selected>60s</option>
+            <option value="300">5m</option>
+          </select>
+          <span id="auto-wipe-countdown" class="clipboard-countdown" role="status"></span>
+          <label class="checkbox-inline" for="wipe-on-hide-toggle">
+            <input type="checkbox" id="wipe-on-hide-toggle">
+            <span>Wipe on tab switch</span>
+          </label>
+        </div>
+      </div>
 
-      <div id="attachment-card" class="attachment-result-card is-hidden">
-        <div class="attachment-result-header">
-          <div>
-            <div id="attachment-filename" class="attachment-filename"></div>
-            <div id="attachment-details" class="attachment-details"></div>
-          </div>
-          <a id="download-attachment-btn" class="btn btn-primary btn-compact" href="#" download>
-            ⬇ Download File
-          </a>
+      <div class="curtained-wrapper">
+        <div id="revealed-secret-body" class="curtained-body is-curtained">
+          <div class="secret-display" id="secret-content"></div>
+          <div id="structured-reveal-container" class="is-hidden"></div>
+          <div id="attachments-container" class="is-hidden"></div>
+        </div>
+        <div id="curtain-overlay" class="curtain-overlay">
+          <button type="button" id="curtain-overlay-btn" class="btn btn-secondary btn-compact">
+            👁️ Hold or Click Unlock to View Secret
+          </button>
         </div>
       </div>
 
@@ -172,6 +232,8 @@
     <p>Zero-Knowledge BurnBin &bull; Built with standard Python &amp; Web Crypto &bull; No cookies or trackers</p>
   </footer>
 
+  <script src="/static/qr.js"></script>
+  <script src="/static/wordlist.js"></script>
   <script src="/static/shared.js"></script>
   <script src="/static/crypto.js"></script>
   <script src="/static/view.js"></script>
