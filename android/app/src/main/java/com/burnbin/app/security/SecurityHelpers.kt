@@ -1,11 +1,12 @@
 package com.burnbin.app.security
 
-import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -24,6 +25,11 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+
+private const val STRONG_OR_CREDENTIAL_AUTHENTICATORS =
+  BiometricManager.Authenticators.BIOMETRIC_STRONG or
+    BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
   when (this) {
@@ -32,15 +38,45 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
     else -> null
   }
 
-fun canAuthenticateDeviceOrBiometric(context: Context): Boolean {
-  val authenticators =
-    BiometricManager.Authenticators.BIOMETRIC_WEAK or
-      BiometricManager.Authenticators.DEVICE_CREDENTIAL
-  val biometricStatus = BiometricManager.from(context).canAuthenticate(authenticators)
-  if (biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) return true
+class ClipboardOwnershipTracker {
+  private var ownerSha256Hex: String? = null
+  private var deadlineElapsedMs: Long = 0L
 
-  val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-  return keyguard?.isDeviceSecure == true
+  fun isActive(): Boolean = ownerSha256Hex != null && deadlineElapsedMs > 0L
+
+  fun recordCopy(text: String, nowElapsedMs: Long, ttlMs: Long) {
+    ownerSha256Hex = sha256Hex(text)
+    deadlineElapsedMs = nowElapsedMs + ttlMs
+  }
+
+  fun remainingSeconds(nowElapsedMs: Long): Int {
+    if (!isActive()) return 0
+    val remMs = deadlineElapsedMs - nowElapsedMs
+    return if (remMs <= 0L) 0 else ((remMs + 999L) / 1000L).toInt()
+  }
+
+  fun isExpired(nowElapsedMs: Long): Boolean = isActive() && nowElapsedMs >= deadlineElapsedMs
+
+  fun matchesOwner(currentClipboardText: String?): Boolean {
+    val expected = ownerSha256Hex ?: return false
+    if (currentClipboardText == null) return false
+    return sha256Hex(currentClipboardText) == expected
+  }
+
+  fun clear() {
+    ownerSha256Hex = null
+    deadlineElapsedMs = 0L
+  }
+
+  private fun sha256Hex(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return SecretCrypto.buf2hex(digest)
+  }
+}
+
+fun canAuthenticateDeviceOrBiometric(context: Context): Boolean {
+  return BiometricManager.from(context).canAuthenticate(STRONG_OR_CREDENTIAL_AUTHENTICATORS) ==
+    BiometricManager.BIOMETRIC_SUCCESS
 }
 
 fun authenticateForReveal(
@@ -55,7 +91,7 @@ fun authenticateForReveal(
   }
   if (!canAuthenticateDeviceOrBiometric(context)) {
     onErrorOrCancel(
-      "No biometrics or device screen lock configured. Set a lock in Android Settings or disable this requirement in Vault Settings."
+      "No strong biometrics or device screen lock configured. Set a lock in Android Settings or disable this requirement in Vault Settings."
     )
     return
   }
@@ -88,10 +124,7 @@ fun authenticateForReveal(
     BiometricPrompt.PromptInfo.Builder()
       .setTitle("Unlock BurnBin Secret")
       .setSubtitle("Authenticate before fetching & burning this one-time secret")
-      .setAllowedAuthenticators(
-        BiometricManager.Authenticators.BIOMETRIC_WEAK or
-          BiometricManager.Authenticators.DEVICE_CREDENTIAL
-      )
+      .setAllowedAuthenticators(STRONG_OR_CREDENTIAL_AUTHENTICATORS)
       .build()
 
   prompt.authenticate(promptInfo)
@@ -124,9 +157,21 @@ fun clearClipboard(context: Context) {
   }
 }
 
+fun clearClipboardIfOwned(context: Context, tracker: ClipboardOwnershipTracker): Boolean {
+  val current = readClipboard(context)
+  val owned = tracker.matchesOwner(current)
+  if (owned) {
+    clearClipboard(context)
+  }
+  tracker.clear()
+  return owned
+}
+
 fun readClipboard(context: Context): String? {
   val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-  val item = clipboard.primaryClip?.getItemAt(0)
+  val clip = clipboard.primaryClip ?: return null
+  if (clip.itemCount == 0) return null
+  val item = clip.getItemAt(0)
   return item?.coerceToText(context)?.toString()
 }
 
@@ -157,16 +202,79 @@ fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? {
   }
 }
 
-fun formatByteSize(bytes: Int): String {
-  if (bytes < 1024) return "$bytes B"
-  if (bytes < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+fun saveBitmapAsPngToUri(context: Context, bitmap: Bitmap, uri: Uri): Boolean {
+  return try {
+    val stream = context.contentResolver.openOutputStream(uri) ?: return false
+    stream.use { out ->
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+      out.flush()
+    }
+    true
+  } catch (_: Exception) {
+    false
+  }
+}
+
+fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray): Boolean {
+  return try {
+    val stream = context.contentResolver.openOutputStream(uri) ?: return false
+    stream.use { out ->
+      out.write(bytes)
+      out.flush()
+    }
+    true
+  } catch (_: Exception) {
+    false
+  }
+}
+
+fun shareBitmapQr(context: Context, bitmap: Bitmap) {
+  // Share via MediaStore or fallback toast if URI creation fails; avoids FileProvider complexity if unused
+  try {
+    val values =
+      android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "burnbin-qr-${System.currentTimeMillis()}.png")
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+      }
+    val uri =
+      context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+    if (uri != null && saveBitmapAsPngToUri(context, bitmap, uri)) {
+      val share =
+        Intent(Intent.ACTION_SEND).apply {
+          type = "image/png"
+          putExtra(Intent.EXTRA_STREAM, uri)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      context.startActivity(Intent.createChooser(share, "Share BurnBin QR Code"))
+    } else {
+      Toast.makeText(context, "Could not export QR image.", Toast.LENGTH_SHORT).show()
+    }
+  } catch (_: Exception) {
+    Toast.makeText(context, "Could not share QR image.", Toast.LENGTH_SHORT).show()
+  }
+}
+
+fun formatByteSize(bytes: Int): String = formatByteSize(bytes.toLong())
+
+fun formatByteSize(bytes: Long): String {
+  if (bytes < 1024L) return "$bytes B"
+  if (bytes < 1024L * 1024L) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
   return String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
 }
 
-fun readAttachmentFromUri(context: Context, uri: Uri): Result<DecodedAttachment> {
+fun readAttachmentFromUri(
+  context: Context,
+  uri: Uri,
+  maxBytes: Int = SecretCrypto.MAX_ATTACHMENT_BYTES,
+): Result<DecodedAttachment> {
   return try {
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+      return Result.failure(
+        IllegalArgumentException("Unsupported file URI scheme. Only content:// URIs are allowed.")
+      )
+    }
     val resolver = context.contentResolver
-    var fileName = "attachment.bin"
+    var rawFileName = "attachment.bin"
     var declaredSize = -1L
     resolver
       .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
@@ -174,7 +282,7 @@ fun readAttachmentFromUri(context: Context, uri: Uri): Result<DecodedAttachment>
         if (cursor.moveToFirst()) {
           val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
           if (nameIdx >= 0) {
-            cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { fileName = it }
+            cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { rawFileName = it }
           }
           val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
           if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
@@ -182,9 +290,10 @@ fun readAttachmentFromUri(context: Context, uri: Uri): Result<DecodedAttachment>
           }
         }
       }
-    if (declaredSize > SecretCrypto.MAX_ATTACHMENT_BYTES) {
+    val fileName = SecretCrypto.sanitizeFilename(rawFileName)
+    if (declaredSize > maxBytes.toLong()) {
       return Result.failure(
-        IllegalArgumentException("File \"$fileName\" exceeds the 1 MB attachment limit.")
+        IllegalArgumentException("File \"$fileName\" exceeds the ${formatByteSize(maxBytes)} attachment limit.")
       )
     }
     val bytes =
@@ -196,9 +305,9 @@ fun readAttachmentFromUri(context: Context, uri: Uri): Result<DecodedAttachment>
           val read = stream.read(buf)
           if (read <= 0) break
           total += read
-          if (total > SecretCrypto.MAX_ATTACHMENT_BYTES) {
+          if (total > maxBytes) {
             return Result.failure(
-              IllegalArgumentException("File \"$fileName\" exceeds the 1 MB attachment limit.")
+              IllegalArgumentException("File \"$fileName\" exceeds the ${formatByteSize(maxBytes)} attachment limit.")
             )
           }
           out.write(buf, 0, read)

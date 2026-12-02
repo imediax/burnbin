@@ -1,18 +1,22 @@
-# Keep kotlinx.serialization runtime & generated serializers intact
+# Keep kotlinx.serialization serializers for crypto and API data models only
 -keepattributes *Annotation*, InnerClasses, Signature
--keep,includedescriptorclasses class com.burnbin.app.**$$serializer { *; }
--keepclassmembers class com.burnbin.app.** {
+-keep,includedescriptorclasses class com.burnbin.app.crypto.**$$serializer { *; }
+-keep,includedescriptorclasses class com.burnbin.app.data.**$$serializer { *; }
+-keepclassmembers class com.burnbin.app.crypto.** {
     *** Companion;
 }
--keepclasseswithmembers class com.burnbin.app.** {
+-keepclassmembers class com.burnbin.app.data.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.burnbin.app.crypto.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--dontwarn kotlinx.serialization.**
+-keepclasseswithmembers class com.burnbin.app.data.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
-# ZXing & JourneyApps scanner views/activities
--keep class com.journeyapps.barcodescanner.** { *; }
--keep class com.google.zxing.** { *; }
--dontwarn com.google.zxing.**
+# Narrow keep rules for ZXing Embedded CaptureActivity (AAR supplies its own consumer rules)
+-keep class com.journeyapps.barcodescanner.CaptureActivity { *; }
 
 # Biometric prompt callbacks
 -keepclassmembers class * extends androidx.biometric.BiometricPrompt$AuthenticationCallback {

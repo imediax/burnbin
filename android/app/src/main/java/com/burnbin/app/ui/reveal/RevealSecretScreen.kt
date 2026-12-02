@@ -1,12 +1,15 @@
 package com.burnbin.app.ui.reveal
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -32,25 +36,36 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.burnbin.app.crypto.DecodedAttachment
 import com.burnbin.app.crypto.SecretCrypto
 import com.burnbin.app.data.TrackedSecretsStore
 import com.burnbin.app.security.formatByteSize
+import com.burnbin.app.security.generateQrBitmap
 import com.burnbin.app.security.readClipboard
+import com.burnbin.app.security.writeBytesToUri
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
 import com.burnbin.app.theme.BgPrimary
@@ -82,17 +97,39 @@ fun RevealSecretScreen(
   onLinkInputChange: (String) -> Unit,
   onCheckSecretLink: (String) -> Unit,
   onManualKeyChange: (String) -> Unit,
+  onManualShareBChange: (String) -> Unit,
   onDecryptPassphraseChange: (String) -> Unit,
   onToggleShowDecryptPassphrase: () -> Unit,
   onRevealSecretClick: () -> Unit,
+  onSetCurtainCovered: (Boolean) -> Unit,
   onCopySecretClick: (String) -> Unit,
   onClearClipboardNow: () -> Unit,
   onClearReveal: (Boolean) -> Unit,
   onCreateNewClick: () -> Unit,
+  onStartSavingFile: () -> Unit,
+  onFinishSavingFile: () -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val scrollState = rememberScrollState()
+
+  var pendingSaveAttachment by remember { mutableStateOf<DecodedAttachment?>(null) }
+  val saveFileLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+      onFinishSavingFile()
+      val attachment = pendingSaveAttachment
+      pendingSaveAttachment = null
+      if (uri != null && attachment != null) {
+        scope.launch {
+          val saved = withContext(Dispatchers.IO) { writeBytesToUri(context, uri, attachment.bytes) }
+          Toast.makeText(
+            context,
+            if (saved) "Saved ${attachment.name}" else "Failed to save file",
+            Toast.LENGTH_SHORT,
+          ).show()
+        }
+      }
+    }
 
   val qrScanLauncher =
     rememberLauncherForActivityResult(ScanContract()) { scanResult ->
@@ -194,6 +231,7 @@ fun RevealSecretScreen(
               }
             }
           },
+          keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
           textStyle =
             TextStyle(
               color = TextPrimary,
@@ -226,6 +264,14 @@ fun RevealSecretScreen(
           )
         }
       }
+    }
+
+    if (state.screenWipedBanner) {
+      AlertBox(
+        type = AlertType.INFO,
+        title = "Screen Cleared:",
+        message = "Decrypted secret was automatically wiped from memory for your privacy.",
+      )
     }
 
     when (val revealState = state.revealUiState) {
@@ -361,7 +407,12 @@ fun RevealSecretScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-              text = "A self-destructing secret has been delivered for you.",
+              text =
+                if (revealState.meta.chunked) {
+                  "A multi-chunk encrypted secret (${revealState.meta.totalChunks} chunks) is waiting for you."
+                } else {
+                  "A self-destructing secret has been delivered for you."
+                },
               color = TextSecondary,
               fontSize = 14.sp,
             )
@@ -441,6 +492,61 @@ fun RevealSecretScreen(
                   )
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                textStyle =
+                  TextStyle(
+                    color = TextPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                  ),
+                shape = RoundedCornerShape(8.dp),
+                colors = burnBinTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+
+            if (revealState.parsedLink.isSplit) {
+              Spacer(modifier = Modifier.height(14.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "2-Channel Key Share B:",
+                  color = TextSecondary,
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  text = "📋 Paste Share B",
+                  color = AccentPrimary,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier =
+                    Modifier
+                      .clip(RoundedCornerShape(6.dp))
+                      .clickable {
+                        val clip = readClipboard(context)
+                        if (!clip.isNullOrBlank()) onManualShareBChange(clip.trim())
+                      }
+                      .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+              }
+              Spacer(modifier = Modifier.height(6.dp))
+              OutlinedTextField(
+                value = state.manualShareBInput,
+                onValueChange = onManualShareBChange,
+                placeholder = {
+                  Text(
+                    text = "Paste Share B received separately",
+                    color = TextMuted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                  )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                 textStyle =
                   TextStyle(
                     color = TextPrimary,
@@ -467,6 +573,7 @@ fun RevealSecretScreen(
                 onValueChange = onDecryptPassphraseChange,
                 placeholder = { Text("Required by the sender", color = TextMuted, fontSize = 14.sp) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
                 visualTransformation =
                   if (state.showDecryptPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -510,7 +617,7 @@ fun RevealSecretScreen(
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(text = "Retrieving & Decrypting...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(text = revealState.revealStatusLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp)
               } else {
                 val label =
                   when {
@@ -563,6 +670,16 @@ fun RevealSecretScreen(
               }
             }
 
+            if (state.autoWipeRemainingSeconds > 0) {
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = "⏱️ Auto-wiping screen in ${state.autoWipeRemainingSeconds}s",
+                color = WarningTextLight,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             val bannerMsg =
@@ -574,96 +691,190 @@ fun RevealSecretScreen(
 
             AlertBox(type = AlertType.INFO, title = null, message = bannerMsg)
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            if (revealState.plaintext.isNotBlank()) {
-              SelectionContainer {
-                Box(
-                  modifier =
-                    Modifier
-                      .fillMaxWidth()
-                      .background(BgPrimary, RoundedCornerShape(10.dp))
-                      .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
-                      .padding(16.dp)
-                ) {
+            // Privacy Curtain Controls
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.End,
+            ) {
+              TextButton(
+                onClick = { onSetCurtainCovered(!state.isCurtainCovered) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+              ) {
+                Text(
+                  text = if (state.isCurtainCovered) "👁️ Uncover Curtain" else "🙈 Cover Curtain",
+                  color = AccentPrimary,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
+
+            if (state.isCurtainCovered) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .background(BgSurfaceElevated, RoundedCornerShape(10.dp))
+                    .border(1.dp, AccentPrimary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                    .pointerInput(Unit) {
+                      detectTapGestures(
+                        onPress = {
+                          onSetCurtainCovered(false)
+                          tryAwaitRelease()
+                          onSetCurtainCovered(true)
+                        }
+                      )
+                    }
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Text(text = "🙈 Privacy Curtain Active", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                  Spacer(modifier = Modifier.height(4.dp))
                   Text(
-                    text = revealState.plaintext,
-                    color = SecretGreenText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    text = "Press and hold here to peek, or tap Uncover Curtain above.",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
                   )
                 }
               }
-
               Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            revealState.attachment?.let { attachment ->
-              val saveFileLauncher =
-                rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-                  if (uri != null) {
-                    scope.launch {
-                      val saved =
-                        withContext(Dispatchers.IO) {
-                          try {
-                            context.contentResolver.openOutputStream(uri)?.use { it.write(attachment.bytes) }
-                            true
-                          } catch (_: Exception) {
-                            false
-                          }
+            } else {
+              // Structured template fields if present
+              if (!revealState.fields.isNullOrEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  revealState.fields.forEach { (fieldKey, fieldVal) ->
+                    Surface(
+                      color = BgSurfaceElevated,
+                      shape = RoundedCornerShape(8.dp),
+                      border = BorderStroke(1.dp, BorderColor),
+                      modifier = Modifier.fillMaxWidth(),
+                    ) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                          Text(text = fieldKey, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                          Text(
+                            text = fieldVal,
+                            color = SecretGreenText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                          )
                         }
-                      Toast.makeText(
-                        context,
-                        if (saved) "Saved ${attachment.name}" else "Failed to save file",
-                        Toast.LENGTH_SHORT,
-                      ).show()
+                        TextButton(
+                          onClick = { onCopySecretClick(fieldVal) },
+                          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                          Text(text = "📋 Copy", color = AccentPrimary, fontSize = 11.sp)
+                        }
+                      }
                     }
                   }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+              }
 
-              Surface(
-                color = BgSurfaceElevated,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BorderColor),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(14.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = "📎 ${attachment.name}",
-                      color = TextPrimary,
-                      fontSize = 14.sp,
-                      fontWeight = FontWeight.SemiBold,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = "${attachment.mime} • ${formatByteSize(attachment.size)}",
-                      color = TextMuted,
-                      fontSize = 12.sp,
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Button(
-                    onClick = { saveFileLauncher.launch(attachment.name) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                      ButtonDefaults.buttonColors(
-                        containerColor = AccentPrimary,
-                        contentColor = AccentDarkText,
-                      ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              // Wi-Fi scannable QR code
+              if (revealState.kind == "wifi" && revealState.plaintext.startsWith("WIFI:")) {
+                val wifiQr by produceState<Bitmap?>(initialValue = null, key1 = revealState.plaintext) {
+                  value = withContext(Dispatchers.Default) { generateQrBitmap(revealState.plaintext, 400) }
+                }
+                wifiQr?.let { bmp ->
+                  Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                   ) {
-                    Text(text = "⬇ Save", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Image(
+                      bitmap = bmp.asImageBitmap(),
+                      contentDescription = "Wi-Fi QR Code",
+                      modifier = Modifier.size(180.dp).padding(10.dp),
+                    )
                   }
+                  Spacer(modifier = Modifier.height(12.dp))
                 }
               }
 
+              if (revealState.plaintext.isNotBlank()) {
+                SelectionContainer {
+                  Box(
+                    modifier =
+                      Modifier
+                        .fillMaxWidth()
+                        .background(BgPrimary, RoundedCornerShape(10.dp))
+                        .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
+                        .padding(16.dp)
+                  ) {
+                    Text(
+                      text = revealState.plaintext,
+                      color = SecretGreenText,
+                      fontFamily = FontFamily.Monospace,
+                      fontSize = 14.sp,
+                      lineHeight = 20.sp,
+                    )
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+              }
+            }
+
+            if (revealState.attachments.isNotEmpty()) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                revealState.attachments.forEach { attachment ->
+                  Surface(
+                    color = BgSurfaceElevated,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BorderColor),
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth().padding(14.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                          text = "📎 ${attachment.name}",
+                          color = TextPrimary,
+                          fontSize = 14.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text = "${attachment.mime} • ${formatByteSize(attachment.size)}",
+                          color = TextMuted,
+                          fontSize = 12.sp,
+                        )
+                      }
+                      Spacer(modifier = Modifier.width(8.dp))
+                      Button(
+                        onClick = {
+                          pendingSaveAttachment = attachment
+                          onStartSavingFile()
+                          saveFileLauncher.launch(attachment.name)
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        colors =
+                          ButtonDefaults.buttonColors(
+                            containerColor = AccentPrimary,
+                            contentColor = AccentDarkText,
+                          ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                      ) {
+                        Text(text = "⬇ Save", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                      }
+                    }
+                  }
+                }
+              }
               Spacer(modifier = Modifier.height(14.dp))
             }
 
