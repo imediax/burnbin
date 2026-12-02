@@ -204,7 +204,7 @@ data class BurnBinUiState(
   val clipboardClearedBanner: Boolean = false,
 )
 
-class BurnBinViewModel(
+class BurnBinViewModel @JvmOverloads constructor(
   application: Application,
   private val elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
 ) : AndroidViewModel(application) {

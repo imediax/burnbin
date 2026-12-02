@@ -287,7 +287,7 @@ class TestSecretServer(unittest.TestCase):
         status, hdrs, health = self._json_req("/health")
         self.assertEqual(status, 200)
         self.assertEqual(health["status"], "ok")
-        self.assertEqual(health["version"], "3.0.0")
+        self.assertEqual(health["version"], app_module.APP_VERSION)
         self.assertNotIn("stats", health)
         self.assertEqual(hdrs.get("Referrer-Policy"), "no-referrer")
         self.assertEqual(hdrs.get("X-Content-Type-Options"), "nosniff")
@@ -302,7 +302,7 @@ class TestSecretServer(unittest.TestCase):
         # /api/config
         status, _, cfg = self._json_req("/api/config")
         self.assertEqual(status, 200)
-        self.assertEqual(cfg["version"], "3.0.0")
+        self.assertEqual(cfg["version"], app_module.APP_VERSION)
         self.assertEqual(cfg["storage"], "sqlite")
         self.assertEqual(cfg["max_payload_bytes"], 2097152)
         self.assertEqual(cfg["max_ciphertext_chars"], 2000000)
@@ -350,7 +350,7 @@ class TestSecretServer(unittest.TestCase):
                 )
             )
             over_resp = s_over.recv(4096).decode("utf-8", errors="replace")
-            self.assertIn("413 Request Entity Too Large", over_resp)
+            self.assertRegex(over_resp, r"HTTP/1\.[01] 413 ")
         finally:
             s_over.close()
 
@@ -748,7 +748,7 @@ class TestSecretServer(unittest.TestCase):
                     )
                 )
                 big_resp = s_big.recv(4096).decode("utf-8", errors="replace")
-                self.assertIn("413 Request Entity Too Large", big_resp)
+                self.assertRegex(big_resp, r"HTTP/1\.[01] 413 ")
                 raise error.HTTPError(f"{self.base_url}/api/secrets/{sid}/chunks/2", 413, "Payload Too Large", {}, None)
             finally:
                 s_big.close()

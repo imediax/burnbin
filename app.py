@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from db import ConcurrencyConflictError, PayloadTooLargeError, SecretStore, create_secret_store
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
