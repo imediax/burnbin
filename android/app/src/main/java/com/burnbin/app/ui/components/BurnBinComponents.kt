@@ -2,6 +2,7 @@ package com.burnbin.app.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -22,14 +24,21 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
 import com.burnbin.app.theme.BgPrimary
@@ -49,6 +58,7 @@ import com.burnbin.app.theme.WarningTextLight
 enum class BurnBinTab {
   CREATE,
   REVEAL,
+  DROP,
   WEB,
 }
 
@@ -59,6 +69,22 @@ enum class AlertType {
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+fun SecureDialogEffect(secure: Boolean) {
+  val view = LocalView.current
+  DisposableEffect(view, secure) {
+    val window = (view.parent as? DialogWindowProvider)?.window
+    if (window != null) {
+      if (secure) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
+    }
+    onDispose {}
+  }
+}
 
 @Composable
 fun BurnBinHeader(
@@ -81,7 +107,12 @@ fun BurnBinHeader(
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clickable { onLogoClick() },
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button) { onLogoClick() }
+            .semantics { contentDescription = "BurnBin Home" }
+            .padding(end = 6.dp),
       ) {
         Text(text = "🔥", fontSize = 22.sp)
         Spacer(modifier = Modifier.width(8.dp))
@@ -117,6 +148,7 @@ fun BurnBinHeader(
           color = BgSurfaceElevated,
           shape = RoundedCornerShape(8.dp),
           border = BorderStroke(1.dp, BorderColor),
+          modifier = Modifier.semantics { contentDescription = "Vault Settings" },
         ) {
           Text(
             text = "⚙️",
@@ -142,32 +174,38 @@ fun BurnBinTabBar(
         .padding(horizontal = 16.dp, vertical = 10.dp)
         .background(BgSurface, RoundedCornerShape(12.dp))
         .border(1.dp, BorderColor, RoundedCornerShape(12.dp))
-        .padding(4.dp),
+        .padding(4.dp)
+        .selectableGroup(),
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     val tabs =
       listOf(
-        BurnBinTab.CREATE to "🔒 Create Secret",
-        BurnBinTab.REVEAL to "🔓 Reveal Secret",
-        BurnBinTab.WEB to "🌐 Web Vault",
+        Triple(BurnBinTab.CREATE, "🔒 Create", "Create Secret Tab"),
+        Triple(BurnBinTab.REVEAL, "🔓 Reveal", "Reveal Secret Tab"),
+        Triple(BurnBinTab.DROP, "📥 Drop", "Dead-Drop Tab"),
+        Triple(BurnBinTab.WEB, "🌐 Web", "Web Vault Tab"),
       )
-    tabs.forEach { (tab, title) ->
-      val selected = activeTab == tab
+    tabs.forEach { (tab, title, a11yLabel) ->
+      val isSelected = activeTab == tab
       Box(
         modifier =
           Modifier
             .weight(1f)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) AccentPrimary else Color.Transparent)
-            .clickable { onTabSelected(tab) }
-            .padding(vertical = 9.dp),
+            .background(if (isSelected) AccentPrimary else Color.Transparent)
+            .clickable(role = Role.Tab) { onTabSelected(tab) }
+            .semantics {
+              selected = isSelected
+              contentDescription = a11yLabel
+            }
+            .padding(vertical = 9.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = title,
-          color = if (selected) AccentDarkText else TextSecondary,
-          fontSize = 13.sp,
-          fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+          color = if (isSelected) AccentDarkText else TextSecondary,
+          fontSize = 12.sp,
+          fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -253,19 +291,19 @@ fun AlertBox(
 fun SecurityHighlightsSection() {
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     SecurityHighlightCard(
-      title = "🔒 End-to-End Encrypted",
+      title = "🔒 End-to-End Encrypted (v3 + AAD)",
       description =
-        "Encryption happens locally on your Android device with AES-256-GCM. Use Hash (#key=) to keep the key purely client-side, or Chat-Safe (?key=) so messaging apps don't cut links short.",
+        "Encryption happens locally with AES-256-GCM + AAD binding and PBKDF2-600k. Hash (#key=) keeps the key purely client-side and never leaves your device in HTTP requests.",
     )
     SecurityHighlightCard(
-      title = "🔥 True Burn-on-Read",
+      title = "🔥 True Burn-on-Read & Dead-Drops",
       description =
-        "Data is stored in atomic database transactions. Once retrieved, the ciphertext is permanently purged from disk and memory.",
+        "Atomic single-use transactions purge ciphertext permanently once viewed. ECDH P-256 Dead-Drops let others send you secrets safely.",
     )
     SecurityHighlightCard(
-      title = "⏱️ Automatic TTL Purge",
+      title = "⏱️ Automatic TTL & Screen Protection",
       description =
-        "Unopened secrets expire automatically and are cleaned up by a continuous background process.",
+        "Unopened secrets expire automatically, FLAG_SECURE shields screens by default, and clipboards self-wipe using a wall-clock deadline.",
     )
   }
 }
@@ -308,12 +346,12 @@ fun burnBinTextFieldColors() =
     unfocusedTextColor = TextPrimary,
   )
 
-fun shareTextIntent(context: Context, text: String) {
+fun shareTextIntent(context: Context, text: String, title: String = "Share BurnBin Link") {
   val sendIntent =
     Intent(Intent.ACTION_SEND).apply {
       putExtra(Intent.EXTRA_TEXT, text)
       type = "text/plain"
     }
-  val shareIntent = Intent.createChooser(sendIntent, "Share BurnBin Secret Link")
+  val shareIntent = Intent.createChooser(sendIntent, title)
   context.startActivity(shareIntent)
 }

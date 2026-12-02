@@ -36,8 +36,8 @@ android {
         applicationId = "com.burnbin.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "3.0.0"
     }
 
     signingConfigs {
@@ -55,12 +55,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig =
-                if (hasCustomReleaseKeystore) {
-                    signingConfigs.getByName("release")
-                } else {
-                    signingConfigs.getByName("debug")
-                }
+            if (hasCustomReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -71,7 +68,7 @@ android {
     buildFeatures {
       compose = true
       aidl = false
-      buildConfig = false
+      buildConfig = true
       shaders = false
     }
 
@@ -84,6 +81,15 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+gradle.taskGraph.whenReady {
+  val releasePackageTasks = setOf("assembleRelease", "bundleRelease", "packageRelease")
+  if (!hasCustomReleaseKeystore && allTasks.any { it.name in releasePackageTasks }) {
+    throw GradleException(
+      "Release signing keystore is required for release APK/AAB builds. Configure android/keystore.properties or BURNBIN_KEYSTORE_* environment variables."
+    )
+  }
 }
 
 dependencies {

@@ -20,15 +20,25 @@ import com.burnbin.app.ui.main.MainScreen
 class MainActivity : FragmentActivity() {
   private val incomingSharedText = mutableStateOf<String?>(null)
   private val sharedTextTrigger = mutableStateOf(0L)
-  private val incomingSharedFileUri = mutableStateOf<Uri?>(null)
+  private val incomingSharedFileUris = mutableStateOf<List<Uri>>(emptyList())
   private val sharedFileTrigger = mutableStateOf(0L)
   private val incomingDeepLinkUrl = mutableStateOf<String?>(null)
   private val deepLinkTrigger = mutableStateOf(0L)
   private var nextTriggerId = 1L
 
+  companion object {
+    private val BURNBIN_LINK_REGEX =
+      Regex("""https?://[^\s?#]+/(?:secret|drop)/[A-Za-z0-9_-]{12,64}(?:[^\s]*)?""", RegexOption.IGNORE_CASE)
+
+    fun extractBurnBinLinkFromSharedText(text: String): String? =
+      BURNBIN_LINK_REGEX.find(text)?.value
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    // Protect screen by default immediately before first composition
+    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     handleIncomingIntent(intent)
 
     enableEdgeToEdge()
@@ -42,7 +52,7 @@ class MainActivity : FragmentActivity() {
             modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             initialSharedText = incomingSharedText.value,
             sharedTextTrigger = sharedTextTrigger.value,
-            initialSharedFileUri = incomingSharedFileUri.value,
+            initialSharedFileUris = incomingSharedFileUris.value,
             sharedFileTrigger = sharedFileTrigger.value,
             initialDeepLinkUrl = incomingDeepLinkUrl.value,
             deepLinkTrigger = deepLinkTrigger.value,
@@ -67,7 +77,8 @@ class MainActivity : FragmentActivity() {
 
   private fun handleIncomingIntent(intent: Intent?) {
     if (intent == null) return
-    when (intent.action) {
+    val action = intent.action ?: return
+    when (action) {
       Intent.ACTION_VIEW -> {
         val uriString = intent.data?.toString() ?: intent.dataString
         if (!uriString.isNullOrBlank()) {
@@ -77,22 +88,34 @@ class MainActivity : FragmentActivity() {
       }
       Intent.ACTION_SEND -> {
         val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+        val rawText = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val matchedLink = rawText?.let { extractBurnBinLinkFromSharedText(it) }
         if (streamUri != null) {
-          incomingSharedFileUri.value = streamUri
+          incomingSharedFileUris.value = listOf(streamUri)
           sharedFileTrigger.value = nextTriggerId++
-          if (!text.isNullOrEmpty() && !text.contains("/secret/")) {
-            incomingSharedText.value = text
+          if (!rawText.isNullOrBlank() && matchedLink == null) {
+            incomingSharedText.value = rawText
             sharedTextTrigger.value = nextTriggerId++
           }
-        } else if (!text.isNullOrEmpty() && text.contains("/secret/")) {
-          incomingDeepLinkUrl.value = text
+        } else if (matchedLink != null) {
+          incomingDeepLinkUrl.value = rawText.trim()
           deepLinkTrigger.value = nextTriggerId++
-        } else if (!text.isNullOrEmpty()) {
-          incomingSharedText.value = text
+        } else if (!rawText.isNullOrBlank()) {
+          incomingSharedText.value = rawText
           sharedTextTrigger.value = nextTriggerId++
         }
       }
+      Intent.ACTION_SEND_MULTIPLE -> {
+        val uris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        if (!uris.isNullOrEmpty()) {
+          incomingSharedFileUris.value = uris
+          sharedFileTrigger.value = nextTriggerId++
+        }
+      }
     }
+    // Consume intent action so configuration changes / rotation do not replay it
+    intent.action = null
+    intent.data = null
+    intent.replaceExtras(Bundle())
   }
 }
