@@ -1,11 +1,11 @@
 /**
- * Self-contained zero-dependency QR Code generator (ISO/IEC 18004, Byte mode, EC Level L, Versions 1-14).
+ * Self-contained zero-dependency QR Code generator (ISO/IEC 18004, Byte mode, EC Level L, Versions 1-22).
  * Compatible with strict CSP (no external scripts, no inline styles required for SVG rendering).
  */
 (function (root) {
   "use strict";
 
-  // [ecPerBlock, g1Blocks, g1DataCw, g2Blocks, g2DataCw] for EC Level L (Versions 1..14)
+  // [ecPerBlock, g1Blocks, g1DataCw, g2Blocks, g2DataCw] for EC Level L (Versions 1..22)
   const EC_L_TABLE = [
     null,
     [7, 1, 19, 0, 0],
@@ -22,6 +22,14 @@
     [24, 2, 92, 2, 93],
     [26, 4, 107, 0, 0],
     [30, 3, 115, 1, 116],
+    [22, 5, 87, 1, 88],
+    [24, 5, 98, 1, 99],
+    [28, 1, 107, 5, 108],
+    [30, 5, 120, 1, 121],
+    [28, 3, 113, 4, 114],
+    [28, 3, 107, 5, 108],
+    [28, 4, 116, 4, 117],
+    [28, 2, 111, 7, 112],
   ];
 
   const ALIGN_POS = [
@@ -40,6 +48,14 @@
     [6, 32, 58],
     [6, 34, 62],
     [6, 26, 46, 66],
+    [6, 26, 48, 70],
+    [6, 26, 50, 74],
+    [6, 30, 54, 78],
+    [6, 30, 56, 82],
+    [6, 30, 58, 86],
+    [6, 34, 62, 90],
+    [6, 28, 50, 72, 94],
+    [6, 26, 50, 74, 98],
   ];
 
   const GF_EXP = new Uint8Array(512);
@@ -120,7 +136,7 @@
       }
     }
     if (version === -1) {
-      throw new Error("URL exceeds maximum QR capacity (Version 14).");
+      throw new Error("URL exceeds maximum QR capacity (Version 22).");
     }
 
     const [ecPerBlock, g1b, g1c, g2b, g2c] = EC_L_TABLE[version];
@@ -467,12 +483,18 @@
     return canvas.toDataURL("image/png");
   }
 
-  root.BurnBinQR = {
+  const qrApi = {
     createMatrix,
     toSvgElement,
     toPngDataUrl,
   };
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = root.BurnBinQR;
+  if (root) {
+    root.BurnBinQR = qrApi;
   }
-})(typeof window !== "undefined" ? window : globalThis);
+  if (typeof globalThis !== "undefined") {
+    globalThis.BurnBinQR = qrApi;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = qrApi;
+  }
+})(typeof window !== "undefined" ? window : (typeof self !== "undefined" ? self : globalThis));

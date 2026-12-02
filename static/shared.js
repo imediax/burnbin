@@ -1,21 +1,18 @@
 (function (root) {
   "use strict";
 
-  const PASSPHRASE_WORDS = [
-    "amber", "anchor", "apple", "apron", "atlas", "badge", "bamboo", "beacon",
-    "breeze", "bridge", "cactus", "canyon", "cedar", "cipher", "cloud", "clover",
-    "cobalt", "comet", "copper", "coral", "crater", "crimson", "crystal", "cyclone",
-    "desert", "dolphin", "ember", "emerald", "falcon", "flint", "forest", "fossil",
-    "galaxy", "glacier", "granite", "harbor", "hazel", "horizon", "island", "ivory",
-    "jasper", "juniper", "lantern", "lapis", "laurel", "lemon", "linen", "lotus",
-    "lunar", "magnet", "mango", "marble", "meadow", "meteor", "mineral", "nebula",
-    "nectar", "olive", "onyx", "orchid", "osprey", "pebble", "pepper", "photon"
-  ];
+  const PASSPHRASE_WORDS =
+    (typeof globalThis !== "undefined" && Array.isArray(globalThis.BURNBIN_WORDLIST) && globalThis.BURNBIN_WORDLIST) ||
+    (root && Array.isArray(root.BURNBIN_WORDLIST) && root.BURNBIN_WORDLIST) ||
+    (typeof require === "function" ? require("./wordlist.js") : []);
 
+  const WORDLIST_SET = new Set(PASSPHRASE_WORDS);
   const copyFeedbackTimers = new WeakMap();
 
   function getCrypto() {
-    const c = (typeof globalThis !== "undefined" && globalThis.crypto) || (root && root.crypto);
+    const c =
+      (typeof globalThis !== "undefined" && globalThis.crypto) ||
+      (root && root.crypto);
     if (!c || !c.getRandomValues) {
       throw new Error("Cryptographic RNG unavailable.");
     }
@@ -23,6 +20,9 @@
   }
 
   function randomInt(maxExclusive) {
+    if (!Number.isInteger(maxExclusive) || maxExclusive <= 0 || maxExclusive > 0x100000000) {
+      throw new RangeError("maxExclusive must be an integer between 1 and 2^32.");
+    }
     const cryptoApi = getCrypto();
     const buf = new Uint32Array(1);
     const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
@@ -63,13 +63,43 @@
     return chars.join("");
   }
 
-  function generateShareablePassphrase() {
+  function generateShareablePassphrase(wordCount = 5) {
+    if (!PASSPHRASE_WORDS || PASSPHRASE_WORDS.length === 0) {
+      throw new Error("Passphrase wordlist is unavailable.");
+    }
+    const count = Number.isInteger(wordCount) && wordCount > 0 ? wordCount : 5;
     const picked = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < count; i++) {
       picked.push(PASSPHRASE_WORDS[randomInt(PASSPHRASE_WORDS.length)]);
     }
     picked.push(String(10 + randomInt(90)));
     return picked.join("-");
+  }
+
+  function countSequentialRuns(str) {
+    if (str.length < 3) return 0;
+    const lower = str.toLowerCase();
+    const keyboardRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "0123456789", "abcdefghijklmnopqrstuvwxyz"];
+    let penalties = 0;
+    let i = 0;
+    while (i <= lower.length - 3) {
+      const d1 = lower.charCodeAt(i + 1) - lower.charCodeAt(i);
+      const d2 = lower.charCodeAt(i + 2) - lower.charCodeAt(i + 1);
+      if ((d1 === 1 && d2 === 1) || (d1 === -1 && d2 === -1)) {
+        penalties++;
+        i += 3;
+        continue;
+      }
+      const tri = lower.slice(i, i + 3);
+      const revTri = tri.split("").reverse().join("");
+      if (keyboardRows.some((row) => row.includes(tri) || row.includes(revTri))) {
+        penalties++;
+        i += 3;
+        continue;
+      }
+      i++;
+    }
+    return penalties;
   }
 
   function evaluatePassphraseStrength(passphrase) {
@@ -77,12 +107,71 @@
     if (!value) {
       return { score: 0, label: "", level: "none" };
     }
+
+    // Check multi-word diceware-style passphrases first
+    const tokens = value.split(/[\s\-_]+/).filter(Boolean);
+    if (tokens.length >= 4) {
+      const wordTokens = tokens.filter((t) => /^[a-zA-Z]{3,}$/.test(t));
+      const uniqueWords = new Set(wordTokens.map((t) => t.toLowerCase()));
+      const wordlistHits = Array.from(uniqueWords).filter((w) => WORDLIST_SET.has(w)).length;
+      const numericTokens = tokens.filter((t) => /^\d+$/.test(t)).length;
+
+      if (uniqueWords.size >= 3 && wordTokens.length >= 4) {
+        // Each 2048-word token provides 11 bits; generic 3+ letter words ~9.5 bits
+        const effectiveWords = wordlistHits >= 3
+          ? Math.max(wordlistHits, Math.min(wordTokens.length, uniqueWords.size + 1))
+          : uniqueWords.size;
+        const wordBits = (wordlistHits >= 3 ? effectiveWords * 11 : uniqueWords.size * 9.5) + (numericTokens > 0 ? 6 : 0);
+
+        if (wordBits >= 55 && uniqueWords.size >= 4) {
+          return { score: 4, label: "Strong", level: "strong" };
+        }
+        if (wordBits >= 44) {
+          return { score: 3, label: "Good", level: "good" };
+        }
+        if (wordBits >= 30) {
+          return { score: 2, label: "Fair", level: "fair" };
+        }
+        return { score: 1, label: "Weak", level: "weak" };
+      }
+    }
+
     let pool = 0;
     if (/[a-z]/.test(value)) pool += 26;
     if (/[A-Z]/.test(value)) pool += 26;
     if (/[0-9]/.test(value)) pool += 10;
     if (/[^A-Za-z0-9]/.test(value)) pool += 32;
-    const entropy = pool > 0 ? value.length * Math.log2(pool) : 0;
+
+    const uniqueCount = new Set(value).size;
+    const uniqueRatio = uniqueCount / value.length;
+
+    // Effective length discounts repeated characters instead of letting "aaaaaaaaaaaa" inflate
+    const effectiveLength = uniqueCount + (value.length - uniqueCount) * 0.35;
+    let entropy = pool > 0 ? effectiveLength * Math.log2(pool) : 0;
+
+    if (uniqueCount <= 3 || uniqueRatio < 0.35) {
+      entropy = Math.min(entropy, 24);
+    } else if (uniqueRatio < 0.6) {
+      entropy *= uniqueRatio / 0.6;
+    }
+
+    // Penalize repeated character runs like "aaa" or "1111"
+    const repeatMatches = value.match(/(.)\1{2,}/g);
+    if (repeatMatches) {
+      entropy -= repeatMatches.length * 12;
+    }
+
+    // Penalize sequential runs like "abc", "123", "qwe"
+    entropy -= countSequentialRuns(value) * 14;
+
+    // Penalize common weak words/patterns
+    const lowerVal = value.toLowerCase();
+    const weakTokens = ["password", "passphrase", "qwerty", "123456", "letmein", "admin", "welcome", "burnbin", "secret"];
+    for (const token of weakTokens) {
+      if (lowerVal.includes(token)) {
+        entropy -= 22;
+      }
+    }
 
     if (value.length < 8 || entropy < 42) {
       return { score: 1, label: "Weak", level: "weak" };
@@ -90,10 +179,196 @@
     if (entropy < 64) {
       return { score: 2, label: "Fair", level: "fair" };
     }
-    if (entropy < 88) {
+    if (entropy < 86) {
       return { score: 3, label: "Good", level: "good" };
     }
     return { score: 4, label: "Strong", level: "strong" };
+  }
+
+  function sanitizeFilename(name) {
+    let clean = typeof name === "string" ? name : "";
+    // Strip ASCII control chars (0x00-0x1F, 0x7F) and Unicode bidi override/isolate chars
+    clean = clean.replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, "");
+    // Replace path separators and reserved filesystem characters
+    clean = clean.replace(/[/\\:*?"<>|]/g, "_");
+    clean = clean.trim().replace(/^\.+/, "").trim();
+    if (clean.length > 180) {
+      clean = clean.slice(0, 180).trim();
+    }
+    return clean || "attachment.bin";
+  }
+
+  function escapeWifiField(val) {
+    return String(val == null ? "" : val)
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/:/g, "\\:")
+      .replace(/,/g, "\\,")
+      .replace(/"/g, '\\"');
+  }
+
+  function unescapeWifiField(val) {
+    return String(val == null ? "" : val).replace(/\\([\\;:,\"])/g, "$1");
+  }
+
+  function buildWifiQrPayload(fields) {
+    const f = fields && typeof fields === "object" ? fields : {};
+    const ssid = String(f.ssid || "");
+    const password = String(f.password || "");
+    const rawSec = String(f.security || (password ? "WPA" : "nopass")).trim().toUpperCase();
+    let sec = "WPA";
+    if (rawSec === "NOPASS" || rawSec === "NONE" || rawSec === "OPEN") {
+      sec = "nopass";
+    } else if (rawSec === "WEP") {
+      sec = "WEP";
+    } else if (rawSec === "SAE" || rawSec === "WPA3") {
+      sec = "SAE";
+    }
+    const hidden = f.hidden === true || String(f.hidden || "").toLowerCase() === "true";
+    const escapedPass = sec === "nopass" ? "" : escapeWifiField(password);
+    return `WIFI:T:${sec};S:${escapeWifiField(ssid)};P:${escapedPass};H:${hidden ? "true" : "false"};;`;
+  }
+
+  function parseKeyValLines(text) {
+    const out = {};
+    for (const rawLine of String(text || "").split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const match = line.match(/^([^:=]+)\s*[:=]\s*(.*)$/);
+      if (match) {
+        out[match[1].trim().toLowerCase()] = match[2].trim();
+      }
+    }
+    return out;
+  }
+
+  function parseWifiString(wifiUri) {
+    const body = wifiUri.slice(5);
+    const parts = [];
+    let current = "";
+    let escaped = false;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (escaped) {
+        current += "\\" + ch;
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === ";") {
+        if (current) parts.push(current);
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    const map = {};
+    for (const p of parts) {
+      const idx = p.indexOf(":");
+      if (idx > 0) {
+        map[p.slice(0, idx).toUpperCase()] = unescapeWifiField(p.slice(idx + 1));
+      }
+    }
+    return {
+      ssid: map.S || "",
+      password: map.P || "",
+      security: map.T || (map.P ? "WPA" : "nopass"),
+      hidden: String(map.H || "").toLowerCase() === "true",
+    };
+  }
+
+  function parseTemplateText(kind, text) {
+    const safeKind = String(kind || "text").trim().toLowerCase();
+    const raw = typeof text === "string" ? text : "";
+
+    if (safeKind === "env") {
+      const entries = [];
+      const fields = {};
+      for (const rawLine of raw.split(/\r?\n/)) {
+        let line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        if (line.startsWith("export ")) {
+          line = line.slice(7).trim();
+        }
+        const eqIdx = line.indexOf("=");
+        if (eqIdx <= 0) continue;
+        const key = line.slice(0, eqIdx).trim();
+        if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) continue;
+        let value = line.slice(eqIdx + 1).trim();
+        if (
+          (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+          (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+        ) {
+          value = value.slice(1, -1);
+        }
+        entries.push({ key, value });
+        fields[key] = value;
+      }
+      return { kind: "env", entries, fields };
+    }
+
+    if (safeKind === "credentials") {
+      let obj = null;
+      const trimmed = raw.trim();
+      if (trimmed.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === "object") obj = parsed;
+        } catch (_) {}
+      }
+      if (!obj) {
+        obj = parseKeyValLines(raw);
+      }
+      const fields = {
+        username: String(obj.username || obj.user || obj.login || obj.email || ""),
+        password: String(obj.password || obj.pass || obj.secret || ""),
+        url: String(obj.url || obj.site || obj.host || ""),
+        notes: String(obj.notes || obj.note || ""),
+      };
+      return { kind: "credentials", ...fields, fields };
+    }
+
+    if (safeKind === "wifi") {
+      const trimmed = raw.trim();
+      let obj = null;
+      if (trimmed.toUpperCase().startsWith("WIFI:")) {
+        obj = parseWifiString(trimmed);
+      } else if (trimmed.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === "object") obj = parsed;
+        } catch (_) {}
+      } else {
+        const kv = parseKeyValLines(raw);
+        obj = {
+          ssid: kv.ssid || kv.network || "",
+          password: kv.password || kv.pass || kv.psk || "",
+          security: kv.security || kv.type || kv.encryption || (kv.password || kv.pass ? "WPA" : "nopass"),
+          hidden: kv.hidden === "true" || kv.hidden === "1",
+        };
+      }
+      const fields = {
+        ssid: String((obj && obj.ssid) || ""),
+        password: String((obj && obj.password) || ""),
+        security: String((obj && obj.security) || ((obj && obj.password) ? "WPA" : "nopass")),
+        hidden: Boolean(obj && (obj.hidden === true || String(obj.hidden).toLowerCase() === "true")),
+      };
+      return {
+        kind: "wifi",
+        ...fields,
+        qrPayload: buildWifiQrPayload(fields),
+        fields,
+      };
+    }
+
+    if (safeKind === "recovery") {
+      const codes = raw
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      return { kind: "recovery", codes, fields: { codes } };
+    }
+
+    return { kind: "text", text: raw, fields: null };
   }
 
   function formatBytes(bytes) {
@@ -177,10 +452,14 @@
   }
 
   const BurnBinShared = {
+    PASSPHRASE_WORDS,
     randomInt,
     generateStrongPassword,
     generateShareablePassphrase,
     evaluatePassphraseStrength,
+    sanitizeFilename,
+    parseTemplateText,
+    buildWifiQrPayload,
     formatBytes,
     formatRemainingTime,
     formatAbsoluteExpiry,
@@ -191,7 +470,10 @@
   if (root) {
     root.BurnBinShared = BurnBinShared;
   }
+  if (typeof globalThis !== "undefined") {
+    globalThis.BurnBinShared = BurnBinShared;
+  }
   if (typeof module !== "undefined" && module.exports) {
     module.exports = BurnBinShared;
   }
-})(typeof window !== "undefined" ? window : globalThis);
+})(typeof window !== "undefined" ? window : (typeof self !== "undefined" ? self : globalThis));
