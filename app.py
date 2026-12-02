@@ -550,7 +550,7 @@ class SecretRequestHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/static/"):
             rel_path = unquote(path[len("/static/"):]).lstrip("/")
-            if "\x00" in rel_path or "\\" in rel_path or not rel_path or os.path.splitdrive(rel_path)[0]:
+            if "\x00" in rel_path or "\\" in rel_path or ":" in rel_path or not rel_path or os.path.splitdrive(rel_path)[0]:
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"}, head_only=head_only)
                 return True
             static_root = os.path.realpath(STATIC_DIR)
