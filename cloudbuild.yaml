@@ -17,6 +17,8 @@ steps:
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/burnbin/burnbin:$COMMIT_SHA'
 
   # Deploy container image to Cloud Run
+  # Note: For durable multi-revision or multi-instance Cloud Run persistence,
+  # switch env vars to: STORAGE_BACKEND=firestore,FIRESTORE_PROJECT=$PROJECT_ID,TRUST_PROXY_HOPS=1
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -34,7 +36,7 @@ steps:
       - '--memory'
       - '512Mi'
       - '--set-env-vars'
-      - 'DB_PATH=/app/data/secrets.db'
+      - 'DB_PATH=/app/data/secrets.db,TRUST_PROXY_HOPS=1'
       - '--allow-unauthenticated'
 
 images:

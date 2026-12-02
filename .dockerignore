@@ -3,6 +3,14 @@
 android
 BurnBin.apk
 *.apk
+*.jks
+*.keystore
+keystore.properties
+cli/
+test_*.py
+test_*.js
+test_*.mjs
+*.md
 __pycache__
 *.pyc
 *.pyo
@@ -10,6 +18,7 @@ __pycache__
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
 .venv
 venv
 env

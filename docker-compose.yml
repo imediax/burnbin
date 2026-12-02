@@ -1,0 +1,25 @@
+services:
+  burnbin:
+    build: .
+    container_name: burnbin
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      DB_PATH: /app/data/secrets.db
+      # Set TRUST_PROXY_HOPS=1 only if placed behind a trusted reverse proxy (Caddy/Nginx/Cloudflare)
+      TRUST_PROXY_HOPS: "0"
+      RATE_LIMIT_MAX: "30"
+      READ_RATE_LIMIT_MAX: "60"
+    volumes:
+      - burnbin_data:/app/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  burnbin_data:

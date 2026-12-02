@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   backend-and-web:
     runs-on: ubuntu-latest
@@ -21,6 +24,8 @@ jobs:
         run: python3 test_app.py -v
       - name: Run Web JS crypto, bundle, shared & QR tests
         run: node test_web.js
+      - name: Run Node CLI tests
+        run: node test_cli.mjs
 
   android:
     runs-on: ubuntu-latest

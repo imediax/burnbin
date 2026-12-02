@@ -26,12 +26,13 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Python and Web JS verification tests
+      - name: Run Python, Web JS, and CLI verification tests
         run: |
           python3 test_app.py -v
           node test_web.js
+          node test_cli.mjs
 
-      - name: Rebuild Signed Release APK if release keystore secret is configured
+      - name: Build Signed Release APK
         working-directory: android
         env:
           KEYSTORE_BASE64: ${{ secrets.BURNBIN_KEYSTORE_BASE64 }}
@@ -39,14 +40,18 @@ jobs:
           BURNBIN_KEY_ALIAS: ${{ secrets.BURNBIN_KEY_ALIAS }}
           BURNBIN_KEY_PASSWORD: ${{ secrets.BURNBIN_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > burnbin-release.jks
-            chmod +x gradlew
-            BURNBIN_KEYSTORE_PATH=burnbin-release.jks ./gradlew testDebugUnitTest assembleRelease --console=plain
-            cp app/build/outputs/apk/release/app-release.apk ../BurnBin.apk
-          else
-            echo "Using repository pre-signed BurnBin.apk release binary."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: BURNBIN_KEYSTORE_BASE64 secret is required to build a signed release APK." >&2
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > burnbin-release.jks
+          chmod +x gradlew
+          BURNBIN_KEYSTORE_PATH=burnbin-release.jks ./gradlew testDebugUnitTest lintVitalRelease assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk ../BurnBin.apk
+
+      - name: Clean up decoded release keystore
+        if: always()
+        run: rm -f android/burnbin-release.jks
 
       - name: Verify BurnBin.apk release binary exists
         run: |
