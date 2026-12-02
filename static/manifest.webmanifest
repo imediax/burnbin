@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "BurnBin — Zero-Knowledge Self-Destructing Secrets",
   "short_name": "BurnBin",
   "description": "Share self-destructing zero-knowledge encrypted secrets and files.",
@@ -17,12 +18,20 @@
     {
       "src": "/static/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/static/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
