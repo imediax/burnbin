@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#090d16">
+  <meta name="theme-color" content="#090C12">
   <meta property="og:title" content="BurnBin — Encrypted One-Time Secret">
   <meta property="og:description" content="A self-destructing zero-knowledge secret was shared with you. Open to decrypt locally.">
   <meta property="og:type" content="website">
@@ -15,15 +16,31 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-page="view">
-  <header>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="icon-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+    <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="icon-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  </svg>
+
+  <header class="app-header">
     <div class="nav-container">
       <a href="/" class="logo">
-        <span class="logo-flame" aria-hidden="true">🔥</span>
+        <span class="logo-mark" aria-hidden="true">
+          <svg class="icon"><use href="#icon-flame"/></svg>
+        </span>
         <span>BurnBin</span>
       </a>
-      <span class="badge-e2ee">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        Zero-Knowledge Decrypted
+      <span id="view-header-badge" class="badge-e2ee">
+        <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+        <span>End-to-End Encrypted</span>
       </span>
     </div>
   </header>
@@ -32,7 +49,8 @@
     <!-- Android App Quick-Open Banner -->
     <div id="android-app-banner" class="android-app-banner is-hidden">
       <p class="android-banner-title">
-        📱 Have the BurnBin Android App installed?
+        <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+        <span>Have the BurnBin Android App installed?</span>
       </p>
       <a id="android-app-link" href="#" class="btn btn-primary btn-full android-app-link">
         Open Directly in BurnBin App
@@ -42,25 +60,26 @@
     <!-- Loading State -->
     <div class="card" id="loading-card" aria-busy="true">
       <h1 class="card-title" id="loading-heading" tabindex="-1">Checking Secret Vault...</h1>
-      <p class="card-desc">Verifying status and encryption envelope.</p>
+      <p class="card-desc">Verifying availability and encryption envelope without consuming a view.</p>
     </div>
 
-    <!-- Cleared State -->
+    <!-- Wiped State -->
     <div class="card is-hidden" id="cleared-card">
       <h2 class="card-title card-title-accent" id="cleared-heading" tabindex="-1">
-        🔒 Secret Cleared from View
+        <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
+        <span>Wiped from Browser Memory</span>
       </h2>
-      <p class="card-desc card-desc-spaced">
-        The decrypted secret has been wiped from this screen and browser memory.
+      <p class="card-desc card-desc-spaced" id="cleared-reason">
+        The decrypted secret has been wiped from this screen and volatile browser memory.
       </p>
-      <a href="/" class="btn btn-secondary btn-mt">Create a New Secret</a>
+      <a href="/" class="btn btn-secondary btn-mt">Share a New Secret</a>
     </div>
 
     <!-- Error / Burned / Expired State -->
     <div class="card is-hidden" id="error-card">
       <h2 class="card-title card-title-danger" id="error-heading" tabindex="-1">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-        Secret Not Found or Destroyed
+        <svg class="icon" aria-hidden="true"><use href="#icon-alert"/></svg>
+        <span>Secret Unavailable</span>
       </h2>
       <div class="alert-box alert-danger alert-mt" role="alert">
         <span id="error-message">This secret may have already been viewed and permanently burned, or it has expired.</span>
@@ -68,37 +87,40 @@
       <p class="card-desc card-desc-mt">
         BurnBin permanently purges secrets once read. Once gone, it cannot be recovered by anyone—even the server operator.
       </p>
-      <a href="/" class="btn btn-secondary btn-mt">Create a New Secret</a>
+      <a href="/" class="btn btn-secondary btn-mt">Share a New Secret</a>
     </div>
 
-    <!-- Confirmation / Pre-reveal Warning Card -->
+    <!-- Pre-Reveal Sealed State -->
     <div class="card is-hidden" id="pre-reveal-card">
-      <h1 class="card-title" id="pre-reveal-heading" tabindex="-1">Confidential Secret Waiting</h1>
+      <h1 class="card-title" id="pre-reveal-heading" tabindex="-1">
+        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+        <span>Sealed Secret Waiting</span>
+      </h1>
       <p class="card-desc">
-        A self-destructing secret has been delivered for you.
+        Decrypting happens strictly inside your browser after you confirm below.
       </p>
-      <p id="pre-reveal-expiry" class="expiry-note is-hidden"></p>
+      <p id="pre-reveal-expiry" class="expiry-note tabular-nums is-hidden"></p>
 
       <div class="alert-box alert-warning">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#icon-flame"/></svg>
         <div>
-          <strong>Self-Destruct Notice:</strong>
+          <strong>Burn Notice:</strong>
           <span id="destruct-detail">This secret is configured to be permanently destroyed immediately once viewed.</span>
         </div>
       </div>
 
       <div id="query-key-warning" class="alert-box alert-warning is-hidden" role="alert">
-        <span>⚠️ <strong>Legacy <code>?key=</code> Link Detected:</strong> The decryption key was transmitted in the URL query string and may appear in proxy or server access logs.</span>
+        <svg class="icon" aria-hidden="true"><use href="#icon-alert"/></svg>
+        <span><strong>Legacy Query Key Link:</strong> The decryption key was sent in the URL query string and may appear in proxy or access logs.</span>
       </div>
 
-      <!-- Fallback Key Input if URL was trimmed -->
       <div id="manual-key-container" class="manual-key-box is-hidden">
-        <label for="manual-key-input" class="manual-key-label">🔑 256-Bit Decryption Key Needed:</label>
+        <label for="manual-key-input" class="manual-key-label">256-Bit Decryption Key Needed</label>
         <input
           type="text"
           id="manual-key-input"
           class="mono-input"
-          placeholder="Paste 64-character key or original link"
+          placeholder="Paste 64-character hex key or full original link"
           autocomplete="off"
           autocorrect="off"
           autocapitalize="none"
@@ -107,18 +129,17 @@
         >
         <div id="key-error" class="field-error is-hidden" role="alert"></div>
         <small id="key-help" class="field-hint">
-          The link was opened without the decryption key (some chat apps drop this part). Paste the key from the sender.
+          The link opened without its hash fragment key (some chat apps strip <code>#key=</code>). Paste the key from the sender.
         </small>
       </div>
 
-      <!-- 2-Channel Split-Secret Share B -->
       <div id="split-share-b-container" class="manual-key-box is-hidden">
-        <label for="split-share-b-input" class="manual-key-label">🧩 Second-Channel Key Share (Share B):</label>
+        <label for="split-share-b-input" class="manual-key-label">Second-Channel Key Share (Share B)</label>
         <input
           type="text"
           id="split-share-b-input"
           class="mono-input"
-          placeholder="Paste Share B sent via your second channel"
+          placeholder="Paste Share B received separately"
           autocomplete="off"
           autocorrect="off"
           autocapitalize="none"
@@ -127,12 +148,12 @@
         >
         <div id="split-share-b-error" class="field-error is-hidden" role="alert"></div>
         <small id="split-share-b-help" class="field-hint">
-          The sender enabled 2-Channel Split-Secret mode. Both the link (Share A) and Share B are required to decrypt.
+          The sender enabled 2-channel split mode. Both the link (Share A) and Share B are required to decrypt.
         </small>
       </div>
 
       <div id="passphrase-container" class="passphrase-container is-hidden">
-        <label for="decrypt-passphrase">Enter Secret Passphrase:</label>
+        <label for="decrypt-passphrase">Secret Passphrase</label>
         <div class="passphrase-input-row">
           <input
             type="password"
@@ -158,33 +179,34 @@
         <progress id="reveal-progress-bar" class="upload-progress" max="100" value="0"></progress>
       </div>
 
-      <button type="button" id="reveal-btn" class="btn btn-danger btn-full">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-        <span id="reveal-btn-text">Reveal Secret Now</span>
+      <button type="button" id="reveal-btn" class="btn btn-primary btn-full">
+        <svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg>
+        <span id="reveal-btn-text">Unlock &amp; Reveal Secret</span>
       </button>
     </div>
 
-    <!-- Revealed Secret Card -->
+    <!-- Revealed Secret + Privacy Curtain -->
     <div class="card is-hidden" id="revealed-card">
       <div class="revealed-header">
-        <h2 class="card-title" id="revealed-heading" tabindex="-1">🔓 Decrypted Secret</h2>
-        <span class="destroyed-stamp" id="status-stamp">🔥 DESTROYED</span>
+        <h2 class="card-title" id="revealed-heading" tabindex="-1">
+          <svg class="icon" aria-hidden="true"><use href="#icon-unlock"/></svg>
+          <span>Decrypted Secret</span>
+        </h2>
+        <span class="status-pill tabular-nums" id="status-stamp">Purged from Server</span>
       </div>
 
       <div class="alert-box alert-info" id="destruction-banner">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
         <span id="destruction-text">This secret has been burned and completely purged from the server database.</span>
       </div>
 
-      <!-- Privacy Curtain & Auto-Wipe Controls -->
       <div class="curtain-controls">
         <div class="curtain-btn-group">
           <button type="button" id="curtain-hold-btn" class="btn-mini">
-            👁️ Hold to Peek
+            <svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg>
+            <span>Hold to Peek</span>
           </button>
-          <button type="button" id="curtain-toggle-btn" class="btn-mini" aria-pressed="true">
-            🔓 Unlock View
-          </button>
+          <button type="button" id="curtain-toggle-btn" class="btn-mini" aria-pressed="true">Unlock View</button>
         </div>
         <div class="auto-wipe-controls">
           <label for="auto-wipe-select" class="label-inline">Auto-wipe:</label>
@@ -194,7 +216,7 @@
             <option value="60" selected>60s</option>
             <option value="300">5m</option>
           </select>
-          <span id="auto-wipe-countdown" class="clipboard-countdown" role="status"></span>
+          <span id="auto-wipe-countdown" class="clipboard-countdown tabular-nums" role="status"></span>
           <label class="checkbox-inline" for="wipe-on-hide-toggle">
             <input type="checkbox" id="wipe-on-hide-toggle">
             <span>Wipe on tab switch</span>
@@ -202,7 +224,7 @@
         </div>
       </div>
 
-      <div class="curtained-wrapper">
+      <div id="curtained-wrapper" class="curtained-wrapper">
         <div id="revealed-secret-body" class="curtained-body is-curtained">
           <div class="secret-display" id="secret-content"></div>
           <div id="structured-reveal-container" class="is-hidden"></div>
@@ -210,30 +232,42 @@
         </div>
         <div id="curtain-overlay" class="curtain-overlay">
           <button type="button" id="curtain-overlay-btn" class="btn btn-secondary btn-compact">
-            👁️ Hold or Click Unlock to View Secret
+            <svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg>
+            <span>Unlock Privacy Curtain</span>
           </button>
         </div>
       </div>
 
       <div class="revealed-actions">
         <button type="button" class="btn btn-primary btn-copy-flex" id="copy-secret-btn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>
           <span id="copy-secret-text">Copy to Clipboard</span>
         </button>
-        <button type="button" class="btn btn-secondary btn-clear-flex" id="clear-secret-btn">✕ Clear</button>
-        <a href="/" class="btn btn-secondary btn-another-flex">Create Another</a>
+        <button type="button" class="btn btn-secondary btn-clear-flex" id="clear-secret-btn">
+          <svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg>
+          <span>Wipe Screen</span>
+        </button>
+        <a href="/" class="btn btn-secondary btn-another-flex">Share Another</a>
       </div>
 
       <div id="clipboard-status-row" class="clipboard-status-row is-hidden">
-        <span id="clipboard-countdown" class="clipboard-countdown"></span>
-        <button type="button" id="clear-clipboard-btn" class="btn btn-secondary btn-compact">🧹 Clear Clipboard Now</button>
+        <div class="clipboard-status-top">
+          <span id="clipboard-countdown" class="clipboard-countdown tabular-nums"></span>
+          <button type="button" id="clear-clipboard-btn" class="btn btn-secondary btn-compact">Clear Clipboard Now</button>
+        </div>
+        <div class="clipboard-track" aria-hidden="true">
+          <div id="clipboard-track-fill" class="clipboard-track-fill"></div>
+        </div>
       </div>
       <span id="clipboard-announce" class="visually-hidden" role="status"></span>
     </div>
   </main>
 
-  <footer>
-    <p>Zero-Knowledge BurnBin &bull; Built with standard Python &amp; Web Crypto &bull; No cookies or trackers</p>
+  <footer class="trust-footer">
+    <p class="trust-footer-inner">
+      <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+      <span>AES-256-GCM in your browser &bull; Keys in <code>#key=</code> never hit servers &bull; Atomic burn-on-read &bull; No cookies or trackers</span>
+    </p>
   </footer>
 
   <script src="/static/qr.js"></script>

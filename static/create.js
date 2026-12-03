@@ -14,7 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   let serverConfig = {
-    version: "3.0.0",
+    version: "3.1.0",
     storage: "sqlite",
     max_payload_bytes: 2 * 1024 * 1024,
     max_ciphertext_chars: 2000000,
@@ -165,6 +165,119 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const checkingIds = new Set();
   const burningIds = new Set();
+
+  function createIconEl(symbolId) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#${symbolId}`);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  // Shell Helpers: Unified Activity Drawer, Tier 3 Security Badge, Attachment Dropzone
+  const activityOpenBtn = document.getElementById("activity-open-btn");
+  const activityTotalBadge = document.getElementById("activity-total-badge");
+  const activityDrawer = document.getElementById("activity-drawer");
+  const activityCloseBtn = document.getElementById("activity-close-btn");
+  const activityTabSent = document.getElementById("activity-tab-sent");
+  const activityTabRequests = document.getElementById("activity-tab-requests");
+  const activityPanelSent = document.getElementById("activity-panel-sent");
+  const activityPanelRequests = document.getElementById("activity-panel-requests");
+  const openRequestsActivityBtn = document.getElementById("open-requests-activity-btn");
+  const securityActiveSummary = document.getElementById("security-active-summary");
+  const attachmentDropzone = document.getElementById("attachment-dropzone");
+
+  function activateActivityTab(targetName) {
+    const isRequests = targetName === "requests";
+    if (activityTabSent && activityPanelSent) {
+      activityTabSent.classList.toggle("is-active", !isRequests);
+      activityTabSent.setAttribute("aria-selected", String(!isRequests));
+      activityPanelSent.classList.toggle("is-hidden", isRequests);
+    }
+    if (activityTabRequests && activityPanelRequests) {
+      activityTabRequests.classList.toggle("is-active", isRequests);
+      activityTabRequests.setAttribute("aria-selected", String(isRequests));
+      activityPanelRequests.classList.toggle("is-hidden", !isRequests);
+    }
+  }
+
+  function openActivityDrawer(initialTab = "sent") {
+    if (!activityDrawer) return;
+    activateActivityTab(initialTab);
+    if (typeof activityDrawer.showModal === "function") {
+      if (!activityDrawer.open) activityDrawer.showModal();
+    } else {
+      activityDrawer.setAttribute("open", "");
+    }
+    if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "true");
+    if (activityCloseBtn) activityCloseBtn.focus();
+  }
+
+  function closeActivityDrawer() {
+    if (!activityDrawer) return;
+    if (typeof activityDrawer.close === "function" && activityDrawer.open) {
+      activityDrawer.close();
+    } else {
+      activityDrawer.removeAttribute("open");
+    }
+    if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function updateActivityBadge() {
+    if (!activityTotalBadge) return;
+    const total = loadSentSecrets().length + loadTrackedDrops().length;
+    activityTotalBadge.textContent = String(total);
+  }
+
+  function updateSecuritySummaryBadge() {
+    if (!securityActiveSummary) return;
+    let enabledCount = 0;
+    if (passphraseToggle && passphraseToggle.checked) enabledCount += 1;
+    if (splitSecretToggle && splitSecretToggle.checked) enabledCount += 1;
+    if (receiptToggle && receiptToggle.checked) enabledCount += 1;
+    securityActiveSummary.textContent = enabledCount > 0 ? `${enabledCount} active` : "Optional";
+    securityActiveSummary.classList.toggle("is-active", enabledCount > 0);
+  }
+
+  function initCreateShellHelpers() {
+    if (activityOpenBtn) {
+      activityOpenBtn.addEventListener("click", () => openActivityDrawer("sent"));
+    }
+    if (openRequestsActivityBtn) {
+      openRequestsActivityBtn.addEventListener("click", () => openActivityDrawer("requests"));
+    }
+    if (activityCloseBtn) {
+      activityCloseBtn.addEventListener("click", closeActivityDrawer);
+    }
+    if (activityDrawer) {
+      activityDrawer.addEventListener("click", (e) => {
+        if (e.target === activityDrawer) {
+          closeActivityDrawer();
+        }
+      });
+      activityDrawer.addEventListener("cancel", () => {
+        if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
+      });
+      activityDrawer.addEventListener("close", () => {
+        if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
+        if (activityOpenBtn) activityOpenBtn.focus();
+      });
+    }
+    if (activityTabSent) {
+      activityTabSent.addEventListener("click", () => activateActivityTab("sent"));
+    }
+    if (activityTabRequests) {
+      activityTabRequests.addEventListener("click", () => activateActivityTab("requests"));
+    }
+    for (const toggleEl of [passphraseToggle, splitSecretToggle, receiptToggle]) {
+      if (toggleEl) {
+        toggleEl.addEventListener("change", updateSecuritySummaryBadge);
+      }
+    }
+    updateSecuritySummaryBadge();
+  }
 
   function formatBytes(n) {
     return Shared && typeof Shared.formatBytes === "function"
@@ -485,7 +598,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const totalSize = selectedFiles.reduce((sum, f) => sum + f.size, 0);
-    attachmentInfo.textContent = `${selectedFiles.length} file(s) selected • Total: ${formatBytes(totalSize)}`;
+    attachmentInfo.textContent = `${selectedFiles.length} file(s) selected (${formatBytes(totalSize)})`;
     attachmentInfo.classList.remove("is-hidden");
     attachmentList.classList.remove("is-hidden");
     clearAttachmentBtn.classList.remove("is-hidden");
@@ -496,12 +609,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const info = document.createElement("span");
       info.className = "attachment-file-info";
-      info.textContent = `📎 ${file.name} (${formatBytes(file.size)})`;
+      info.appendChild(createIconEl("icon-paperclip"));
+      info.appendChild(document.createTextNode(`${file.name} (${formatBytes(file.size)})`));
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "btn-mini btn-danger-mini";
-      removeBtn.textContent = "✕ Remove";
+      removeBtn.appendChild(createIconEl("icon-x"));
+      removeBtn.appendChild(document.createTextNode("Remove"));
       removeBtn.addEventListener("click", () => {
         selectedFiles.splice(idx, 1);
         if (selectedFiles.length === 0 && attachmentInput) {
@@ -524,33 +639,63 @@ document.addEventListener("DOMContentLoaded", () => {
     renderAttachmentList();
   }
 
+  function handleIncomingAttachments(incomingList) {
+    clearCreateError();
+    const incoming = Array.from(incomingList || []);
+    if (incoming.length === 0) return;
+
+    const merged = [...selectedFiles];
+    for (const file of incoming) {
+      const dup = merged.some(
+        (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified
+      );
+      if (!dup) merged.push(file);
+    }
+
+    const totalSize = merged.reduce((sum, f) => sum + f.size, 0);
+    const maxTotal = getMaxAttachmentLimitBytes();
+    if (totalSize > maxTotal) {
+      showCreateError(
+        `Selected attachments (${formatBytes(totalSize)}) exceed the ${formatBytes(maxTotal)} vault limit.`
+      );
+      if (attachmentInput) attachmentInput.value = "";
+      return;
+    }
+
+    selectedFiles = merged;
+    if (attachmentInput) attachmentInput.value = "";
+    renderAttachmentList();
+  }
+
   if (attachmentInput) {
     attachmentInput.addEventListener("change", () => {
-      clearCreateError();
-      const incoming = Array.from(attachmentInput.files || []);
-      if (incoming.length === 0) return;
+      handleIncomingAttachments(attachmentInput.files);
+    });
+  }
 
-      const merged = [...selectedFiles];
-      for (const file of incoming) {
-        const dup = merged.some(
-          (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified
-        );
-        if (!dup) merged.push(file);
+  if (attachmentDropzone) {
+    let dragDepth = 0;
+    attachmentDropzone.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      dragDepth += 1;
+      attachmentDropzone.classList.add("is-drag-active");
+    });
+    attachmentDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+    });
+    attachmentDropzone.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        attachmentDropzone.classList.remove("is-drag-active");
       }
-
-      const totalSize = merged.reduce((sum, f) => sum + f.size, 0);
-      const maxTotal = getMaxAttachmentLimitBytes();
-      if (totalSize > maxTotal) {
-        showCreateError(
-          `Selected attachments (${formatBytes(totalSize)}) exceed the ${formatBytes(maxTotal)} limit.`
-        );
-        attachmentInput.value = "";
-        return;
+    });
+    attachmentDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      attachmentDropzone.classList.remove("is-drag-active");
+      if (e.dataTransfer && e.dataTransfer.files) {
+        handleIncomingAttachments(e.dataTransfer.files);
       }
-
-      selectedFiles = merged;
-      attachmentInput.value = "";
-      renderAttachmentList();
     });
   }
 
@@ -676,13 +821,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const items = loadSentSecrets();
     sentCount.textContent = String(items.length);
+    updateActivityBadge();
     sentSecretsList.replaceChildren();
 
     if (items.length === 0) {
       const empty = document.createElement("p");
       empty.className = "sent-secret-meta";
       empty.textContent = isTrackingDisabled()
-        ? "Tracking is disabled on this device."
+        ? "Local tracking is paused on this device."
         : "No secrets tracked on this browser yet.";
       sentSecretsList.appendChild(empty);
       return;
@@ -709,39 +855,39 @@ document.addEventListener("DOMContentLoaded", () => {
             ? "expired"
             : "active";
 
-      statusBadge.className = "sent-secret-status";
+      statusBadge.className = "sent-secret-status tabular-nums";
       if (effectiveStatus === "burned") {
         statusBadge.classList.add("status-burned");
         const when = item.finalizedAt
           ? ` at ${Shared.formatAbsoluteExpiry(item.finalizedAt * 1000)}`
           : "";
-        statusBadge.textContent = `🔥 Consumed / Burned${when}`;
+        statusBadge.textContent = `Consumed / Burned${when}`;
       } else if (effectiveStatus === "revoked") {
         statusBadge.classList.add("status-revoked");
         const when = item.finalizedAt
           ? ` at ${Shared.formatAbsoluteExpiry(item.finalizedAt * 1000)}`
           : "";
-        statusBadge.textContent = `🚫 Revoked${when}`;
+        statusBadge.textContent = `Revoked${when}`;
       } else if (effectiveStatus === "expired") {
-        statusBadge.textContent = "⏱️ Expired";
+        statusBadge.textContent = "Expired";
       } else {
         statusBadge.classList.add("status-active");
         const viewsLeft = item.viewsLeft ?? item.maxViews ?? 1;
-        statusBadge.textContent = `● Active (${viewsLeft} view${viewsLeft === 1 ? "" : "s"} left)`;
+        statusBadge.textContent = `Active (${viewsLeft} view${viewsLeft === 1 ? "" : "s"} left)`;
       }
 
       top.appendChild(title);
       top.appendChild(statusBadge);
 
       const meta = document.createElement("div");
-      meta.className = "sent-secret-meta";
+      meta.className = "sent-secret-meta tabular-nums";
       const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleString() : "";
-      const attachNote = item.hasAttachment ? " • 📎 File(s)" : "";
-      const receiptNote = item.statusToken ? " • 🧾 Receipt" : "";
+      const attachNote = item.hasAttachment ? " | Files" : "";
+      const receiptNote = item.statusToken ? " | Receipt enabled" : "";
       const remainingStr = Shared.formatRemainingTime
         ? Shared.formatRemainingTime(item.expiresAt || 0)
         : "";
-      meta.textContent = `Created ${createdStr} • ${remainingStr}${attachNote}${receiptNote}`;
+      meta.textContent = `Created ${createdStr} | ${remainingStr}${attachNote}${receiptNote}`;
 
       const actions = document.createElement("div");
       actions.className = "sent-secret-actions";
@@ -755,7 +901,8 @@ document.addEventListener("DOMContentLoaded", () => {
       checkBtn.dataset.id = item.id;
       checkBtn.dataset.action = "check";
       checkBtn.disabled = isChecking || isBurning;
-      checkBtn.textContent = isChecking ? "Checking..." : "🔄 Check Status";
+      if (!isChecking) checkBtn.appendChild(createIconEl("icon-refresh"));
+      checkBtn.appendChild(document.createTextNode(isChecking ? "Checking..." : "Check Status"));
       checkBtn.addEventListener("click", async () => {
         if (checkingIds.has(item.id)) return;
         showTrackerError("");
@@ -845,7 +992,8 @@ document.addEventListener("DOMContentLoaded", () => {
       burnBtn.className = "btn-mini btn-danger-mini";
       burnBtn.dataset.id = item.id;
       burnBtn.dataset.action = "burn";
-      burnBtn.textContent = isBurning ? "Burning..." : "🔥 Burn Now";
+      if (!isBurning) burnBtn.appendChild(createIconEl("icon-flame"));
+      burnBtn.appendChild(document.createTextNode(isBurning ? "Burning..." : "Burn Now"));
       // Never disable Burn Now solely due to client clock skew
       burnBtn.disabled =
         isBurning ||
@@ -885,7 +1033,8 @@ document.addEventListener("DOMContentLoaded", () => {
       dismissBtn.className = "btn-mini";
       dismissBtn.dataset.id = item.id;
       dismissBtn.dataset.action = "dismiss";
-      dismissBtn.textContent = "✕ Dismiss";
+      dismissBtn.appendChild(createIconEl("icon-x"));
+      dismissBtn.appendChild(document.createTextNode("Dismiss"));
       dismissBtn.addEventListener("click", () => removeTrackedSecret(item.id));
 
       actions.appendChild(checkBtn);
@@ -1032,6 +1181,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateStrengthMeter();
     passphraseToggle.checked = false;
     passphraseWrapper.classList.add("is-hidden");
+    updateSecuritySummaryBadge();
     if (qrContainer) qrContainer.replaceChildren();
     updateInspector();
   }
@@ -1328,7 +1478,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } finally {
       setCreateProgress(false);
       submitBtn.disabled = false;
-      if (submitBtnText) submitBtnText.textContent = "Create Encrypted Secret Link";
+      if (submitBtnText) submitBtnText.textContent = "Encrypt & Create Link";
     }
   });
 
@@ -1354,7 +1504,7 @@ document.addEventListener("DOMContentLoaded", () => {
         `I shared an end-to-end encrypted secret with you via BurnBin.\n` +
         `${viewsNote}${passNote}${splitNote}\n` +
         `${secretLinkInput.value}`;
-      Shared.copyTextWithFeedback(message, copyNoteBtn, copyNoteText || copyNoteBtn, "✉️ Copy + Note");
+      Shared.copyTextWithFeedback(message, copyNoteBtn, copyNoteText || copyNoteBtn, "Copy + Note");
     });
   }
 
@@ -1458,6 +1608,7 @@ document.addEventListener("DOMContentLoaded", () => {
         curtainHoldBtn: document.getElementById("home-curtain-hold-btn"),
         curtainToggleBtn: document.getElementById("home-curtain-toggle-btn"),
         curtainOverlayBtn: document.getElementById("home-curtain-overlay-btn"),
+        curtainedWrapper: document.getElementById("home-curtained-wrapper"),
         revealedSecretBody: document.getElementById("home-revealed-secret-body"),
         curtainOverlay: document.getElementById("home-curtain-overlay"),
         autoWipeSelect: document.getElementById("home-auto-wipe-select"),
@@ -1472,6 +1623,7 @@ document.addEventListener("DOMContentLoaded", () => {
         clipboardStatusRow: document.getElementById("home-clipboard-status-row"),
         clipboardCountdown: document.getElementById("home-clipboard-countdown"),
         clearClipboardBtn: document.getElementById("home-clear-clipboard-btn"),
+        clipboardTrackFill: document.getElementById("home-clipboard-track-fill"),
         clipboardAnnounce: document.getElementById("home-clipboard-announce"),
       })
     : null;
@@ -1640,12 +1792,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const items = loadTrackedDrops();
     dropsCount.textContent = String(items.length);
+    updateActivityBadge();
     dropsList.replaceChildren();
 
     if (items.length === 0) {
       const empty = document.createElement("p");
       empty.className = "sent-secret-meta";
-      empty.textContent = "No Dead-Drop requests stored on this browser.";
+      empty.textContent = "No secret requests stored on this browser.";
       dropsList.appendChild(empty);
       return;
     }
@@ -1659,31 +1812,31 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const title = document.createElement("span");
       title.className = "sent-secret-title";
-      title.textContent = drop.label ? `${drop.label} (${drop.id})` : `Drop #${drop.id}`;
+      title.textContent = drop.label ? `${drop.label} (${drop.id})` : `Request #${drop.id}`;
 
       const badge = document.createElement("span");
-      badge.className = "sent-secret-status";
+      badge.className = "sent-secret-status tabular-nums";
       if (drop.status === "consumed") {
         badge.classList.add("status-burned");
-        badge.textContent = "🔥 Decrypted & Burned";
+        badge.textContent = "Decrypted & Burned";
       } else if (drop.status === "revoked") {
         badge.classList.add("status-revoked");
-        badge.textContent = "🚫 Revoked";
+        badge.textContent = "Revoked";
       } else if (drop.status === "filled") {
         badge.classList.add("status-filled");
-        badge.textContent = "📬 Submission Ready";
+        badge.textContent = "Submission Ready";
       } else {
         badge.classList.add("status-active");
-        badge.textContent = "● Open (Awaiting Sender)";
+        badge.textContent = "Open (Awaiting Sender)";
       }
 
       top.appendChild(title);
       top.appendChild(badge);
 
       const meta = document.createElement("div");
-      meta.className = "sent-secret-meta";
+      meta.className = "sent-secret-meta tabular-nums";
       const remaining = Shared.formatRemainingTime ? Shared.formatRemainingTime(drop.expiresAt || 0) : "";
-      meta.textContent = `Fingerprint: ${(drop.pubFingerprint || "").slice(0, 16)}… • ${remaining}`;
+      meta.textContent = `Key ${(drop.pubFingerprint || "").slice(0, 16)}... | ${remaining}`;
 
       const actions = document.createElement("div");
       actions.className = "sent-secret-actions";
@@ -1697,7 +1850,8 @@ document.addEventListener("DOMContentLoaded", () => {
       checkBtn.dataset.id = drop.id;
       checkBtn.dataset.action = "drop-check";
       checkBtn.disabled = isChecking || isBurning || drop.status === "consumed" || drop.status === "revoked";
-      checkBtn.textContent = isChecking ? "Checking..." : "🔄 Check Status";
+      if (!isChecking) checkBtn.appendChild(createIconEl("icon-refresh"));
+      checkBtn.appendChild(document.createTextNode(isChecking ? "Checking..." : "Check Status"));
       checkBtn.addEventListener("click", async () => {
         showDropsTrackerError("");
         checkingDrops.add(drop.id);
@@ -1730,7 +1884,8 @@ document.addEventListener("DOMContentLoaded", () => {
         decryptBtn.className = "btn-mini";
         decryptBtn.dataset.id = drop.id;
         decryptBtn.dataset.action = "drop-decrypt";
-        decryptBtn.textContent = "🔓 Decrypt & Burn";
+        decryptBtn.appendChild(createIconEl("icon-unlock"));
+        decryptBtn.appendChild(document.createTextNode("Decrypt & Burn"));
         decryptBtn.addEventListener("click", async () => {
           showDropsTrackerError("");
           try {
@@ -1755,11 +1910,12 @@ document.addEventListener("DOMContentLoaded", () => {
             plainBytes.fill(0);
 
             updateTrackedDrop(drop.id, { status: "consumed" });
+            closeActivityDrawer();
             const revealTabBtn = document.getElementById("tab-reveal-btn");
             if (revealTabBtn) activateTab(revealTabBtn);
             homeRevealController.showRevealedPayload(decoded, { isDeadDrop: true });
           } catch (err) {
-            showDropsTrackerError(`Could not decrypt Dead-Drop: ${err.message}`);
+            showDropsTrackerError(`Could not decrypt request: ${err.message}`);
           }
         });
         actions.appendChild(decryptBtn);
@@ -1770,7 +1926,8 @@ document.addEventListener("DOMContentLoaded", () => {
       revokeBtn.className = "btn-mini btn-danger-mini";
       revokeBtn.dataset.id = drop.id;
       revokeBtn.dataset.action = "drop-revoke";
-      revokeBtn.textContent = isBurning ? "Revoking..." : "🔥 Revoke";
+      if (!isBurning) revokeBtn.appendChild(createIconEl("icon-flame"));
+      revokeBtn.appendChild(document.createTextNode(isBurning ? "Revoking..." : "Revoke"));
       revokeBtn.disabled = isBurning || !drop.readToken || drop.status === "consumed" || drop.status === "revoked";
       revokeBtn.addEventListener("click", async () => {
         showDropsTrackerError("");
@@ -1788,7 +1945,7 @@ document.addEventListener("DOMContentLoaded", () => {
             throw new Error(errData.error || `HTTP ${resp.status}`);
           }
         } catch (err) {
-          showDropsTrackerError(`Failed to revoke Dead-Drop: ${err.message}`);
+          showDropsTrackerError(`Failed to revoke request: ${err.message}`);
         } finally {
           burningDrops.delete(drop.id);
           renderDrops();
@@ -1800,7 +1957,8 @@ document.addEventListener("DOMContentLoaded", () => {
       dismissBtn.className = "btn-mini";
       dismissBtn.dataset.id = drop.id;
       dismissBtn.dataset.action = "drop-dismiss";
-      dismissBtn.textContent = "✕ Dismiss";
+      dismissBtn.appendChild(createIconEl("icon-x"));
+      dismissBtn.appendChild(document.createTextNode("Dismiss"));
       dismissBtn.addEventListener("click", () => removeTrackedDrop(drop.id));
 
       actions.appendChild(checkBtn);
@@ -1834,7 +1992,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const label = dropLabelInput ? dropLabelInput.value.trim() : "";
 
       if (createDropBtn) createDropBtn.disabled = true;
-      if (createDropBtnText) createDropBtnText.textContent = "Generating ECDH keypair…";
+      if (createDropBtnText) createDropBtnText.textContent = "Generating encryption keys...";
 
       try {
         const kp = await window.SecretCrypto.generateDropKeyPair();
@@ -1842,7 +2000,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const privB64u = kp.privateKeyB64u || kp.privateKey || kp.priv;
         const pubFingerprint = kp.pubFingerprint || kp.fingerprint || await window.SecretCrypto.computePubFingerprint(pubB64u);
 
-        if (createDropBtnText) createDropBtnText.textContent = "Registering Dead-Drop…";
+        if (createDropBtnText) createDropBtnText.textContent = "Registering request...";
         const resp = await fetch("/api/drops", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1901,10 +2059,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (dropResultCard) dropResultCard.classList.remove("is-hidden");
         if (dropResultHeading) dropResultHeading.focus();
       } catch (err) {
-        showDropCreateError(`Failed to create Dead-Drop: ${err.message}`);
+        showDropCreateError(`Failed to create request link: ${err.message}`);
       } finally {
         if (createDropBtn) createDropBtn.disabled = false;
-        if (createDropBtnText) createDropBtnText.textContent = "📥 Generate One-Time Dead-Drop Link";
+        if (createDropBtnText) createDropBtnText.textContent = "Generate Request Link";
       }
     });
   }
@@ -1920,8 +2078,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (typeof navigator.share !== "function" || !dropLinkInput.value) return;
       try {
         await navigator.share({
-          title: "BurnBin Dead-Drop Secret Request",
-          text: "Use this one-time encrypted Dead-Drop link to send me a secret:",
+          title: "BurnBin Secret Request",
+          text: "Use this one-time encrypted link to send me a secret:",
           url: dropLinkInput.value,
         });
       } catch (_) {}
@@ -1938,6 +2096,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  initCreateShellHelpers();
   loadServerConfig();
   updateTemplateVisibility();
   renderSentSecrets();

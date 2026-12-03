@@ -7,6 +7,16 @@
   const SECRET_ID_REGEX = /^[A-Za-z0-9_-]{12,64}$/;
   const HEX_KEY_REGEX = /^[a-fA-F0-9]{64}$/;
 
+  function createIconEl(symbolId) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#${symbolId}`);
+    svg.appendChild(use);
+    return svg;
+  }
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
@@ -276,7 +286,7 @@
     }
   }
 
-  function createClipboardManager({ statusRow, countdownEl, clearBtn, announceEl }) {
+  function createClipboardManager({ statusRow, countdownEl, clearBtn, trackFillEl, announceEl }) {
     let intervalId = null;
     let deadlineMs = 0;
     let lastCopiedText = "";
@@ -291,6 +301,17 @@
       announceEl.textContent = out;
     }
 
+    function stopDrainTrack() {
+      if (trackFillEl) trackFillEl.classList.remove("is-draining");
+    }
+
+    function startDrainTrack() {
+      if (!trackFillEl) return;
+      trackFillEl.classList.remove("is-draining");
+      void trackFillEl.offsetWidth;
+      trackFillEl.classList.add("is-draining");
+    }
+
     function stop() {
       if (intervalId !== null) {
         clearInterval(intervalId);
@@ -298,6 +319,7 @@
       }
       deadlineMs = 0;
       pendingOnFocus = false;
+      stopDrainTrack();
     }
 
     async function clearNow(isAuto = false) {
@@ -313,6 +335,7 @@
           clearInterval(intervalId);
           intervalId = null;
         }
+        stopDrainTrack();
         return;
       }
 
@@ -333,7 +356,7 @@
 
       if (shouldSkipOverwrite) {
         if (countdownEl) {
-          countdownEl.textContent = "✓ Clipboard changed since copy — skipped overwrite.";
+          countdownEl.textContent = "Clipboard changed since copy — skipped overwrite.";
         }
         if (clearBtn) clearBtn.classList.add("is-hidden");
         announce("Clipboard changed since copy; skipped overwrite.");
@@ -347,8 +370,8 @@
         }
         if (countdownEl) {
           countdownEl.textContent = isAuto
-            ? `🔒 Clipboard automatically cleared after ${CLIPBOARD_CLEAR_SECONDS}s.`
-            : "✓ Clipboard cleared.";
+            ? `Clipboard automatically cleared after ${CLIPBOARD_CLEAR_SECONDS}s.`
+            : "Clipboard cleared.";
         }
         if (clearBtn) clearBtn.classList.add("is-hidden");
         announce("Clipboard cleared.");
@@ -357,7 +380,7 @@
         pendingOnFocus = true;
         if (countdownEl) {
           countdownEl.textContent =
-            "Auto-clear requires browser tab focus — click Clear Clipboard Now to wipe it.";
+            "Auto-clear requires tab focus — click Clear Clipboard Now to wipe it.";
         }
         if (clearBtn) clearBtn.classList.remove("is-hidden");
         announce("Clipboard auto-clear requires tab focus.");
@@ -387,8 +410,9 @@
       deadlineMs = Date.now() + CLIPBOARD_CLEAR_SECONDS * 1000;
       if (statusRow) statusRow.classList.remove("is-hidden");
       if (clearBtn) clearBtn.classList.remove("is-hidden");
+      startDrainTrack();
       if (countdownEl) {
-        countdownEl.textContent = `🔒 Copied! Auto-clearing clipboard in ${CLIPBOARD_CLEAR_SECONDS}s…`;
+        countdownEl.textContent = `Copied. Auto-clearing clipboard in ${CLIPBOARD_CLEAR_SECONDS}s...`;
       }
       announce(`Copied. Auto-clearing clipboard in ${CLIPBOARD_CLEAR_SECONDS} seconds.`);
 
@@ -397,7 +421,7 @@
         if (remaining <= 0) {
           clearNow(true);
         } else if (countdownEl) {
-          countdownEl.textContent = `🔒 Auto-clearing clipboard in ${remaining}s…`;
+          countdownEl.textContent = `Auto-clearing clipboard in ${remaining}s...`;
         }
       }, 1000);
     }
@@ -441,6 +465,7 @@
       holdBtn,
       toggleBtn,
       overlayBtn,
+      wrapperEl,
       bodyEl,
       overlayEl,
       selectEl,
@@ -450,16 +475,27 @@
 
     let isCurtained = true;
     let isPeeking = false;
+    let hasUnveiled = false;
     let wipeInterval = null;
     let wipeDeadlineMs = 0;
+
+    function triggerFirstUnveil() {
+      if (hasUnveiled) return;
+      hasUnveiled = true;
+      startWipeTimer();
+    }
 
     function applyCurtainState() {
       const hiddenNow = isCurtained && !isPeeking;
       if (bodyEl) bodyEl.classList.toggle("is-curtained", hiddenNow);
+      if (wrapperEl) wrapperEl.classList.toggle("is-peeking", Boolean(isPeeking && isCurtained));
       if (overlayEl) overlayEl.classList.toggle("is-hidden", !hiddenNow);
       if (toggleBtn) {
         toggleBtn.setAttribute("aria-pressed", String(isCurtained));
-        toggleBtn.textContent = isCurtained ? "🔓 Unlock View" : "🙈 Hide View";
+        toggleBtn.textContent = isCurtained ? "Unlock View" : "Hide View";
+      }
+      if (!hiddenNow) {
+        triggerFirstUnveil();
       }
     }
 
@@ -535,7 +571,14 @@
 
     if (selectEl) {
       selectEl.addEventListener("change", () => {
-        if (wipeDeadlineMs > 0 || (parseInt(selectEl.value, 10) > 0 && bodyEl && !bodyEl.closest(".is-hidden"))) {
+        const seconds = parseInt(selectEl.value, 10);
+        if (!hasUnveiled) {
+          if (countdownEl) {
+            countdownEl.textContent = seconds > 0 ? "Starts on reveal" : "Timer off";
+          }
+          return;
+        }
+        if (wipeDeadlineMs > 0 || (seconds > 0 && bodyEl && !bodyEl.closest(".is-hidden"))) {
           startWipeTimer();
         }
       });
@@ -554,16 +597,22 @@
     });
 
     function activate() {
+      stopWipeTimer();
       isCurtained = true;
       isPeeking = false;
+      hasUnveiled = false;
       applyCurtainState();
-      startWipeTimer();
+      const seconds = selectEl ? parseInt(selectEl.value, 10) : 0;
+      if (countdownEl) {
+        countdownEl.textContent = seconds > 0 ? "Starts on reveal" : "Timer off";
+      }
     }
 
     function reset() {
       stopWipeTimer();
       isCurtained = true;
       isPeeking = false;
+      hasUnveiled = false;
       applyCurtainState();
     }
 
@@ -778,14 +827,15 @@
           const safeName = sanitizeFilename(attachedFile.name);
           const nameEl = document.createElement("div");
           nameEl.className = "attachment-filename";
-          nameEl.textContent = `📎 ${safeName}`;
+          nameEl.appendChild(createIconEl("icon-paperclip"));
+          nameEl.appendChild(document.createTextNode(safeName));
 
           const displayMime = (attachedFile.mime || "application/octet-stream").trim() || "application/octet-stream";
           const byteLen = attachedFile.bytes ? attachedFile.bytes.byteLength : (attachedFile.size || 0);
           const detailsEl = document.createElement("div");
           detailsEl.className = "attachment-details";
           const sizeLabel = Shared && Shared.formatBytes ? Shared.formatBytes(byteLen) : `${byteLen} B`;
-          detailsEl.textContent = `${displayMime} • ${sizeLabel}`;
+          detailsEl.textContent = `${displayMime} - ${sizeLabel}`;
 
           info.appendChild(nameEl);
           info.appendChild(detailsEl);
@@ -799,7 +849,8 @@
           dlBtn.className = "btn btn-primary btn-compact";
           dlBtn.href = blobUrl;
           dlBtn.download = safeName;
-          dlBtn.textContent = "⬇ Download File";
+          dlBtn.appendChild(createIconEl("icon-download"));
+          dlBtn.appendChild(document.createTextNode("Download File"));
 
           row.appendChild(info);
           row.appendChild(dlBtn);
@@ -830,8 +881,21 @@
       statusRow: els.clipboardStatusRow,
       countdownEl: els.clipboardCountdown,
       clearBtn: els.clearClipboardBtn,
+      trackFillEl: els.clipboardTrackFill,
       announceEl: els.clipboardAnnounce,
     });
+
+    function setHeaderBadge(text, stateClass = "") {
+      if (!els.headerBadge) return;
+      els.headerBadge.classList.remove("is-danger", "is-muted");
+      if (stateClass) els.headerBadge.classList.add(stateClass);
+      const labelSpan = els.headerBadge.querySelector("span");
+      if (labelSpan) {
+        labelSpan.textContent = text;
+      } else {
+        els.headerBadge.textContent = text;
+      }
+    }
 
     function revokeAllAttachments() {
       while (activeAttachmentUrls.length > 0) {
@@ -887,6 +951,7 @@
       if (els.secretContent) els.secretContent.textContent = "";
       if (els.structuredRevealContainer) els.structuredRevealContainer.replaceChildren();
       hideAllCards();
+      setHeaderBadge("Unavailable", "is-danger");
       if (els.errorMessage) els.errorMessage.textContent = msg;
       if (els.errorCard) els.errorCard.classList.remove("is-hidden");
       if (els.errorHeading) els.errorHeading.focus();
@@ -910,6 +975,8 @@
       if (els.copySecretBtn) els.copySecretBtn.classList.remove("is-hidden");
       wipeSensitiveInputs();
       hideAllCards();
+      setHeaderBadge("End-to-End Encrypted");
+      setHeaderBadge("Memory Wiped", "is-muted");
       if (els.clearedCard) {
         if (reasonText && els.clearedReason) {
           els.clearedReason.textContent = reasonText;
@@ -926,6 +993,7 @@
         holdBtn: els.curtainHoldBtn,
         toggleBtn: els.curtainToggleBtn,
         overlayBtn: els.curtainOverlayBtn,
+        wrapperEl: els.curtainedWrapper,
         bodyEl: els.revealedSecretBody,
         overlayEl: els.curtainOverlay,
         selectEl: els.autoWipeSelect,
@@ -1103,14 +1171,14 @@
           if (code === "PASSPHRASE_ERROR") {
             failedPassphraseAttempts += 1;
             if (failedPassphraseAttempts >= MAX_PASSPHRASE_ATTEMPTS) {
-              showError("Too many incorrect passphrase attempts. Encrypted payload has been wiped from browser memory.");
+              showError("Maximum attempts reached (5 of 5). The encrypted payload has been permanently wiped from browser memory.");
               return;
             }
-            const remainingMsg = failedPassphraseAttempts === MAX_PASSPHRASE_ATTEMPTS - 1
-              ? " — 1 attempt remaining before payload is wiped"
-              : "";
+            const errText = failedPassphraseAttempts === MAX_PASSPHRASE_ATTEMPTS - 1
+              ? `Final attempt (${failedPassphraseAttempts} of ${MAX_PASSPHRASE_ATTEMPTS}) — one more wrong passphrase permanently wipes this secret from browser memory.`
+              : `Incorrect passphrase (attempt ${failedPassphraseAttempts} of ${MAX_PASSPHRASE_ATTEMPTS}). Check spelling and try again.`;
             if (els.passphraseError) {
-              els.passphraseError.textContent = `Incorrect passphrase (attempt ${failedPassphraseAttempts} of ${MAX_PASSPHRASE_ATTEMPTS}${remainingMsg}).`;
+              els.passphraseError.textContent = errText;
               els.passphraseError.classList.remove("is-hidden");
             }
             if (els.decryptPassphrase) {
@@ -1120,7 +1188,7 @@
             setProgress(false);
             isRevealing = false;
             if (els.revealBtn) els.revealBtn.disabled = false;
-            if (els.revealBtnText) els.revealBtnText.textContent = "Try Decrypting Again";
+            if (els.revealBtnText) els.revealBtnText.textContent = "Try Passphrase Again";
             return;
           }
 
@@ -1143,6 +1211,7 @@
 
     function showRevealedPayload(decoded, statusInfo = {}) {
       hideAllCards();
+      setHeaderBadge("Decrypted in Memory");
       renderDecodedPayload(decoded, {
         secretContentEl: els.secretContent,
         structuredContainerEl: els.structuredRevealContainer,
@@ -1154,16 +1223,16 @@
 
       if (els.statusStamp && els.destructionText) {
         if (statusInfo.isDeadDrop) {
-          els.statusStamp.textContent = "📥 DEAD-DROP BURNED";
+          els.statusStamp.textContent = "Request Purged";
           els.statusStamp.classList.remove("is-remaining");
-          els.destructionText.textContent = "This Dead-Drop submission has been decrypted and permanently purged from the server.";
+          els.destructionText.textContent = "This submitted secret has been decrypted and permanently purged from the server.";
         } else if (statusInfo.burned) {
-          els.statusStamp.textContent = "🔥 DESTROYED";
+          els.statusStamp.textContent = "Purged from Server";
           els.statusStamp.classList.remove("is-remaining");
-          els.destructionText.textContent = "This secret has been burned and completely purged from the server database.";
+          els.destructionText.textContent = "This secret has been consumed and permanently purged from the server database.";
         } else {
           const left = statusInfo.viewsLeft ?? 1;
-          els.statusStamp.textContent = `👁️ ${left} VIEW(S) LEFT`;
+          els.statusStamp.textContent = `${left} View(s) Left`;
           els.statusStamp.classList.add("is-remaining");
           els.destructionText.textContent = `This secret can still be viewed ${left} more time(s) before burning.`;
         }
@@ -1210,6 +1279,7 @@
       isRevealing = false;
       wipeSensitiveInputs();
       hideAllCards();
+      setHeaderBadge("End-to-End Encrypted");
 
       if (!secretId || !SECRET_ID_REGEX.test(secretId)) {
         showError("Invalid URL: Missing or malformed secret identifier.");
@@ -1247,7 +1317,7 @@
       if (els.preRevealCard) els.preRevealCard.classList.remove("is-hidden");
 
       if (els.revealBtn) els.revealBtn.disabled = false;
-      if (els.revealBtnText) els.revealBtnText.textContent = "Reveal Secret Now";
+      if (els.revealBtnText) els.revealBtnText.textContent = "Unlock & Reveal Secret";
 
       if (els.preRevealExpiry) {
         if (meta.expires_at && Shared && typeof Shared.formatAbsoluteExpiry === "function") {
@@ -1373,10 +1443,12 @@
     }
 
     const controller = bindRevealController({
+      headerBadge: document.getElementById("view-header-badge"),
       loadingCard: document.getElementById("loading-card"),
       loadingHeading: document.getElementById("loading-heading"),
       clearedCard: document.getElementById("cleared-card"),
       clearedHeading: document.getElementById("cleared-heading"),
+      clearedReason: document.getElementById("cleared-reason"),
       errorCard: document.getElementById("error-card"),
       errorHeading: document.getElementById("error-heading"),
       errorMessage: document.getElementById("error-message"),
@@ -1407,6 +1479,7 @@
       curtainHoldBtn: document.getElementById("curtain-hold-btn"),
       curtainToggleBtn: document.getElementById("curtain-toggle-btn"),
       curtainOverlayBtn: document.getElementById("curtain-overlay-btn"),
+      curtainedWrapper: document.getElementById("curtained-wrapper"),
       revealedSecretBody: document.getElementById("revealed-secret-body"),
       curtainOverlay: document.getElementById("curtain-overlay"),
       autoWipeSelect: document.getElementById("auto-wipe-select"),
@@ -1421,6 +1494,7 @@
       clipboardStatusRow: document.getElementById("clipboard-status-row"),
       clipboardCountdown: document.getElementById("clipboard-countdown"),
       clearClipboardBtn: document.getElementById("clear-clipboard-btn"),
+      clipboardTrackFill: document.getElementById("clipboard-track-fill"),
       clipboardAnnounce: document.getElementById("clipboard-announce"),
     });
 

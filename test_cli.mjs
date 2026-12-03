@@ -34,7 +34,7 @@ function startMockServer() {
 
     if (req.method === "GET" && reqPath === "/api/config") {
       return send(200, {
-        version: "3.0.0",
+        version: "3.1.0",
         storage: "sqlite",
         max_payload_bytes: 2097152,
         max_ciphertext_chars: 2000000,

@@ -22,26 +22,32 @@ class MainScreenTest {
   @Test
   fun burnBinHeaderAndAllTabs_existAndNavigate() {
     composeTestRule.onNodeWithText("BurnBin").assertExists()
-    composeTestRule.onNodeWithText("🔒 Create").assertExists()
-    composeTestRule.onNodeWithText("🔓 Reveal").assertExists()
-    composeTestRule.onNodeWithText("📥 Drop").assertExists()
+    composeTestRule.onNodeWithText("Share").assertExists()
+    composeTestRule.onNodeWithText("Open").assertExists()
+    composeTestRule.onNodeWithText("Request").assertExists()
+    composeTestRule.onNodeWithContentDescription("Activity").assertExists()
 
-    composeTestRule.onNodeWithContentDescription("Reveal Secret Tab").performClick()
+    composeTestRule.onNodeWithContentDescription("Open Secret Tab").performClick()
     composeTestRule.onNodeWithText("Paste a BurnBin Link Above").assertExists()
 
-    composeTestRule.onNodeWithContentDescription("Dead-Drop Tab").performClick()
-    composeTestRule.onNodeWithText("Request a Secret (ECDH Dead-Drop)").assertExists()
+    composeTestRule.onNodeWithContentDescription("Request Secret Tab").performClick()
+    composeTestRule.onNodeWithText("Request a Secret").assertExists()
 
-    composeTestRule.onNodeWithContentDescription("Create Secret Tab").performClick()
+    composeTestRule.onNodeWithContentDescription("Share Secret Tab").performClick()
     composeTestRule.onNodeWithText("Share a Self-Destructing Secret").assertExists()
   }
 
   @Test
-  fun settingsDialog_opensAndShowsHardenedControls() {
+  fun settingsDialogAndActivitySheet_openAndClose() {
     composeTestRule.onNodeWithContentDescription("Vault Settings").performClick()
-    composeTestRule.onNodeWithText("⚙️ BurnBin Vault Settings").assertExists()
-    composeTestRule.onNodeWithText("🔌 Test Vault Connection").assertExists()
+    composeTestRule.onNodeWithText("BurnBin Vault Settings").assertExists()
+    composeTestRule.onNodeWithText("Test Vault Connection").assertExists()
     composeTestRule.onNodeWithText("Biometric / PIN to Open App").assertExists()
     composeTestRule.onNodeWithText("Cancel").performClick()
+
+    composeTestRule.onNodeWithContentDescription("Activity").performClick()
+    composeTestRule.onNodeWithText("Sent (0)").assertExists()
+    composeTestRule.onNodeWithText("Requests (0)").assertExists()
+    composeTestRule.onNodeWithText("Close").performClick()
   }
 }

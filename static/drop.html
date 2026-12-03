@@ -3,24 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#090d16">
-  <title>BurnBin — Dead-Drop Secret Submission</title>
+  <meta name="theme-color" content="#090C12">
+  <title>BurnBin — Send Encrypted Secret</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-page="drop">
-  <header>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="icon-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></symbol>
+    <symbol id="icon-paste" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></symbol>
+  </svg>
+
+  <header class="app-header">
     <div class="nav-container">
       <a href="/" class="logo">
-        <span class="logo-flame" aria-hidden="true">🔥</span>
+        <span class="logo-mark" aria-hidden="true">
+          <svg class="icon"><use href="#icon-flame"/></svg>
+        </span>
         <span>BurnBin</span>
       </a>
       <span class="badge-e2ee">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        ECDH Dead-Drop
+        <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+        <span>Encrypted Request</span>
       </span>
     </div>
   </header>
@@ -28,49 +43,62 @@
   <main>
     <!-- Loading Card -->
     <div class="card" id="drop-loading-card" aria-busy="true">
-      <h1 class="card-title" id="drop-loading-heading" tabindex="-1">Verifying Dead-Drop Request...</h1>
-      <p class="card-desc">Checking drop status and verifying recipient public key fingerprint.</p>
+      <h1 class="card-title" id="drop-loading-heading" tabindex="-1">Verifying Request Link...</h1>
+      <p class="card-desc">Confirming request availability and verifying the recipient's encryption key.</p>
     </div>
 
     <!-- Error / Filled / Expired Card -->
     <div class="card is-hidden" id="drop-error-card">
       <h2 class="card-title card-title-danger" id="drop-error-heading" tabindex="-1">
-        Dead-Drop Unavailable
+        <svg class="icon" aria-hidden="true"><use href="#icon-alert"/></svg>
+        <span>Request Unavailable</span>
       </h2>
       <div class="alert-box alert-danger alert-mt" role="alert">
-        <span id="drop-error-message">This Dead-Drop request has expired, already received a submission, or has an invalid link.</span>
+        <span id="drop-error-message">This secret request has expired, already received a submission, or has an invalid link.</span>
       </div>
       <a href="/" class="btn btn-secondary btn-mt">Go to BurnBin Home</a>
     </div>
 
     <!-- Drop Submission Form Card -->
     <div class="card is-hidden" id="drop-submit-card">
-      <h1 class="card-title" id="drop-submit-heading" tabindex="-1">Submit Encrypted Secret</h1>
+      <h1 class="card-title" id="drop-submit-heading" tabindex="-1">Send an Encrypted Secret</h1>
       <p class="card-desc">
-        Someone requested a confidential secret from you. Your data is encrypted locally with their ECDH P-256 public key so only they can decrypt it.
+        Someone asked you to send confidential details using this one-time link. Your browser encrypts everything locally so only their device can unlock it.
       </p>
-      <p id="drop-expiry" class="expiry-note is-hidden"></p>
+      <p id="drop-expiry" class="expiry-note tabular-nums is-hidden"></p>
 
-      <div class="fingerprint-box">
-        <div class="fingerprint-label">Verified Recipient Public Key Fingerprint (SHA-256):</div>
-        <div id="drop-pub-fingerprint" class="fingerprint-code"></div>
-        <small class="field-hint">
-          Your browser verified that the link&apos;s public key matches the fingerprint registered on the server. Confirm this fingerprint with the recipient if you need extra assurance.
-        </small>
-      </div>
+      <details class="verified-key-pill" id="drop-verified-pill">
+        <summary class="verified-key-summary">
+          <span class="disclosure-summary-main">
+            <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+            <span>Verified recipient key</span>
+          </span>
+          <span class="disclosure-badge is-active">Inspect fingerprint</span>
+        </summary>
+        <div class="verified-key-body">
+          <div class="fingerprint-label">Recipient Key Fingerprint (SHA-256)</div>
+          <div id="drop-pub-fingerprint" class="fingerprint-code"></div>
+          <small class="field-hint">
+            Your browser verified that the link's encryption key matches the fingerprint registered for this request.
+          </small>
+        </div>
+      </details>
 
       <form id="drop-submit-form" novalidate>
         <div class="form-group">
           <div class="field-header-row">
             <label for="drop-secret-text" class="label-inline">Secret Content</label>
-            <button type="button" id="drop-paste-btn" class="btn-mini">📋 Paste</button>
+            <button type="button" id="drop-paste-btn" class="btn-mini">
+              <svg class="icon" aria-hidden="true"><use href="#icon-paste"/></svg>
+              <span>Paste</span>
+            </button>
           </div>
           <textarea
             id="drop-secret-text"
-            placeholder="Paste passwords, tokens, keys, or notes..."
+            placeholder="Paste passwords, API tokens, recovery codes, or confidential notes..."
             autofocus
           ></textarea>
-          <div class="char-counter">
+          <div class="char-counter tabular-nums">
             <span id="drop-char-count">0</span>&nbsp;characters
           </div>
         </div>
@@ -80,21 +108,27 @@
             <label for="drop-attachment-input" id="drop-attachment-limit-label" class="label-inline">
               Optional Encrypted File Attachments
             </label>
-            <button type="button" id="drop-clear-attachment-btn" class="btn-mini is-hidden">
-              ✕ Remove All
+            <button type="button" id="drop-clear-attachment-btn" class="btn-mini btn-danger-mini is-hidden">
+              <svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg>
+              <span>Remove All</span>
             </button>
           </div>
-          <input type="file" id="drop-attachment-input" class="file-input" multiple>
+          <div id="drop-attachment-dropzone" class="dropzone">
+            <input type="file" id="drop-attachment-input" class="file-input" multiple>
+            <p class="dropzone-hint">Drop files here or browse. Files are encrypted before upload.</p>
+          </div>
           <div id="drop-attachment-info" class="attachment-meta is-hidden" role="status"></div>
           <div id="drop-attachment-list" class="attachment-list is-hidden"></div>
         </div>
 
         <div id="drop-submit-error" class="alert-box alert-danger is-hidden" role="alert">
+          <svg class="icon" aria-hidden="true"><use href="#icon-alert"/></svg>
           <span id="drop-submit-error-text"></span>
         </div>
 
         <button type="submit" id="drop-submit-btn" class="btn btn-primary">
-          <span id="drop-submit-btn-text">🔒 Encrypt &amp; Drop Secret</span>
+          <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+          <span id="drop-submit-btn-text">Encrypt &amp; Deliver Secret</span>
         </button>
       </form>
     </div>
@@ -102,20 +136,25 @@
     <!-- Submission Success Card -->
     <div class="card is-hidden" id="drop-success-card">
       <h2 class="card-title card-title-accent" id="drop-success-heading" tabindex="-1">
-        ✅ Encrypted Secret Delivered
+        <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
+        <span>Delivered &amp; Locked</span>
       </h2>
       <p class="card-desc card-desc-spaced">
-        Your secret was encrypted for the recipient&apos;s public key and stored in the Dead-Drop. All plaintext and file data have been wiped from this browser.
+        Your secret was encrypted locally for the requester and delivered to their vault. All plaintext and file data have been cleared from this browser.
       </p>
       <div class="alert-box alert-info">
-        <span>This Dead-Drop is now locked (`filled`). Only the requester holding the matching private key can decrypt and burn it.</span>
+        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+        <span>This request link is now sealed. Only the requester holding the matching private key on their device can decrypt and burn it.</span>
       </div>
-      <a href="/" class="btn btn-secondary btn-mt">Create Your Own BurnBin Secret</a>
+      <a href="/" class="btn btn-secondary btn-mt">Share Your Own BurnBin Secret</a>
     </div>
   </main>
 
-  <footer>
-    <p>Zero-Knowledge BurnBin &bull; Built with standard Python &amp; Web Crypto &bull; No cookies or trackers</p>
+  <footer class="trust-footer">
+    <p class="trust-footer-inner">
+      <svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg>
+      <span>End-to-end encrypted in your browser &bull; Single-submission seal &bull; No cookies or trackers</span>
+    </p>
   </footer>
 
   <script src="/static/wordlist.js"></script>

@@ -1,4 +1,4 @@
-const SHELL_CACHE = "burnbin-shell-v2";
+const SHELL_CACHE = "burnbin-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/static/style.css",

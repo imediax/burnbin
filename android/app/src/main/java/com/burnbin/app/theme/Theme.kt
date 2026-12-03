@@ -18,9 +18,11 @@ private val BurnBinDarkColorScheme =
     onSurface = TextPrimary,
     surfaceVariant = BgSurfaceElevated,
     onSurfaceVariant = TextSecondary,
+    surfaceContainerLowest = BgInset,
     error = DangerPrimary,
     onError = Color.White,
     outline = BorderColor,
+    outlineVariant = BorderSubtle,
   )
 
 @Composable

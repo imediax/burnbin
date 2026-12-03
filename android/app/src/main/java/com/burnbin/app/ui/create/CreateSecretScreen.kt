@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,12 +63,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnbin.app.crypto.SecretCrypto
-import com.burnbin.app.data.TrackedSecretItem
 import com.burnbin.app.data.TrackedSecretsStore
 import com.burnbin.app.security.formatByteSize
 import com.burnbin.app.security.generateQrBitmap
@@ -76,13 +75,15 @@ import com.burnbin.app.security.saveBitmapAsPngToUri
 import com.burnbin.app.security.shareBitmapQr
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
-import com.burnbin.app.theme.BgPrimary
+import com.burnbin.app.theme.BgInset
 import com.burnbin.app.theme.BgSurface
 import com.burnbin.app.theme.BgSurfaceElevated
 import com.burnbin.app.theme.BorderColor
 import com.burnbin.app.theme.DangerPrimary
 import com.burnbin.app.theme.DangerTextLight
 import com.burnbin.app.theme.InfoPrimary
+import com.burnbin.app.theme.SecretGreenText
+import com.burnbin.app.theme.TabularMonoTextStyle
 import com.burnbin.app.theme.TextMuted
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
@@ -90,8 +91,10 @@ import com.burnbin.app.theme.WarningPrimary
 import com.burnbin.app.theme.WarningTextLight
 import com.burnbin.app.ui.components.AlertBox
 import com.burnbin.app.ui.components.AlertType
-import com.burnbin.app.ui.components.SecurityHighlightsSection
+import com.burnbin.app.ui.components.BurnBinIcons
+import com.burnbin.app.ui.components.DisclosureSection
 import com.burnbin.app.ui.components.SelectableChip
+import com.burnbin.app.ui.components.TrustFooter
 import com.burnbin.app.ui.components.burnBinTextFieldColors
 import com.burnbin.app.ui.components.shareTextIntent
 import com.burnbin.app.ui.main.BurnBinUiState
@@ -127,10 +130,6 @@ fun CreateSecretScreen(
   onClearClipboardNow: () -> Unit,
   onOpenGeneratedInReveal: () -> Unit,
   onResetCreateForm: () -> Unit,
-  onCheckTrackedStatus: (TrackedSecretItem) -> Unit,
-  onBurnTrackedSecret: (TrackedSecretItem) -> Unit,
-  onDismissTrackedSecret: (String) -> Unit,
-  onClearAllTrackedSecrets: () -> Unit,
   onStartSavingFile: () -> Unit,
   onFinishSavingFile: () -> Unit,
   onBeforeExternalActivity: () -> Unit = {},
@@ -139,6 +138,7 @@ fun CreateSecretScreen(
   val scope = rememberCoroutineScope()
   val scrollState = rememberScrollState()
   var showQrCard by rememberSaveable(state.generatedSecretId) { mutableStateOf(false) }
+  var showSecurityOptions by rememberSaveable { mutableStateOf(false) }
   var showPrivacyInspector by rememberSaveable { mutableStateOf(false) }
 
   val attachmentPickerLauncher =
@@ -166,20 +166,27 @@ fun CreateSecretScreen(
 
   val ttlOptions =
     listOf(
-      300 to "5 mins",
-      600 to "10 mins",
-      3600 to "1 hour",
-      86400 to "24 hours",
-      604800 to "7 days",
-      2592000 to "30 days",
+      300 to "5m",
+      600 to "10m",
+      3600 to "1h",
+      86400 to "24h",
+      604800 to "7d",
+      2592000 to "30d",
     )
 
   val viewOptions =
     listOf(
-      1 to "1 view (Single-use)",
+      1 to "1 view",
       3 to "3 views",
       5 to "5 views",
     )
+
+  val activeSecurityCount =
+    listOf(
+      state.usePassphrase,
+      state.useSplitSecret,
+      state.requestBurnReceipt && state.vaultConfig.features.receipts,
+    ).count { it }
 
   Column(
     modifier =
@@ -187,7 +194,7 @@ fun CreateSecretScreen(
         .fillMaxSize()
         .verticalScroll(scrollState)
         .padding(horizontal = 16.dp, vertical = 6.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     if (state.generatedShareUrl == null) {
       Surface(
@@ -196,26 +203,26 @@ fun CreateSecretScreen(
         border = BorderStroke(1.dp, BorderColor),
         modifier = Modifier.fillMaxWidth(),
       ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
           Text(
             text = "Share a Self-Destructing Secret",
             color = TextPrimary,
-            fontSize = 21.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Encrypted locally on your device with AES-256-GCM (v3 + AAD) before upload.",
+            text = "Encrypted locally on your device before upload. Permanently burned once read or expired.",
             color = TextSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
           )
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // Secret Templates
+          // Tier 1: Format & Secret Payload
           Text(
-            text = "Secret Template",
+            text = "Secret Format",
             color = TextSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -249,17 +256,28 @@ fun CreateSecretScreen(
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                  text = "🎲 Gen Password",
-                  color = AccentPrimary,
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.SemiBold,
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
                   modifier =
                     Modifier
                       .clip(RoundedCornerShape(6.dp))
                       .clickable { onGenerateStrongPassword() }
                       .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                ) {
+                  Icon(
+                    imageVector = BurnBinIcons.Sparkles,
+                    contentDescription = null,
+                    tint = SecretGreenText,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Text(
+                    text = "Generate Password",
+                    color = SecretGreenText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
               }
               Spacer(modifier = Modifier.height(8.dp))
               OutlinedTextField(
@@ -315,17 +333,28 @@ fun CreateSecretScreen(
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                  text = "🎲 Gen Key",
-                  color = AccentPrimary,
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.SemiBold,
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
                   modifier =
                     Modifier
                       .clip(RoundedCornerShape(6.dp))
                       .clickable { onGenerateStrongPassword() }
                       .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                ) {
+                  Icon(
+                    imageVector = BurnBinIcons.Sparkles,
+                    contentDescription = null,
+                    tint = SecretGreenText,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Text(
+                    text = "Generate Key",
+                    color = SecretGreenText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
               }
               Spacer(modifier = Modifier.height(8.dp))
               OutlinedTextField(
@@ -368,7 +397,6 @@ fun CreateSecretScreen(
             }
 
             else -> {
-              // Plain Note, .env, or Recovery Codes
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -385,23 +413,32 @@ fun CreateSecretScreen(
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Text(
-                    text = "🎲 Generate",
-                    color = AccentPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier =
                       Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { onGenerateStrongPassword() }
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                  )
-                  Text(
-                    text = "📋 Paste",
-                    color = AccentPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                  ) {
+                    Icon(
+                      imageVector = BurnBinIcons.Sparkles,
+                      contentDescription = null,
+                      tint = SecretGreenText,
+                      modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                      text = "Generate",
+                      color = SecretGreenText,
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier =
                       Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -414,7 +451,20 @@ fun CreateSecretScreen(
                           }
                         }
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                  )
+                  ) {
+                    Icon(
+                      imageVector = BurnBinIcons.Paste,
+                      contentDescription = null,
+                      tint = SecretGreenText,
+                      modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                      text = "Paste",
+                      color = SecretGreenText,
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
                 }
               }
 
@@ -432,7 +482,7 @@ fun CreateSecretScreen(
                   )
                 }
                 SelectableChip(
-                  label = if (state.pwIncludeSymbols) "Symbols: ON" else "Symbols: OFF",
+                  label = if (state.pwIncludeSymbols) "Symbols: On" else "Symbols: Off",
                   selected = state.pwIncludeSymbols,
                   onClick = { onPasswordOptionsChange(state.pwLength, !state.pwIncludeSymbols) },
                 )
@@ -449,7 +499,7 @@ fun CreateSecretScreen(
                       when (state.selectedTemplate) {
                         SecretTemplate.ENV -> "API_KEY=sk_live_...\nDB_PASS=..."
                         SecretTemplate.RECOVERY -> "ABCD-1234-EFGH\nIJKL-5678-MNOP"
-                        else -> "e.g. sk_live_51Msz..."
+                        else -> "Paste an API key, token, password, or note..."
                       },
                     color = TextMuted,
                     fontFamily = FontFamily.Monospace,
@@ -464,7 +514,7 @@ fun CreateSecretScreen(
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                   ),
-                minLines = 6,
+                minLines = 5,
                 maxLines = 12,
                 shape = RoundedCornerShape(10.dp),
                 colors = burnBinTextFieldColors(),
@@ -488,7 +538,7 @@ fun CreateSecretScreen(
                 Text(
                   text = "${state.secretText.length} characters",
                   color = TextMuted,
-                  fontSize = 12.sp,
+                  style = TabularMonoTextStyle.copy(fontSize = 12.sp),
                 )
               }
             }
@@ -496,12 +546,12 @@ fun CreateSecretScreen(
 
           Spacer(modifier = Modifier.height(12.dp))
 
-          // Multi-File Attachment Picker (supports single-request + automatic chunked upload)
+          // File Attachments Picker
           val totalAttBytes = state.selectedAttachments.sumOf { it.size.toLong() }
           val cfg = state.vaultConfig
           val ceilingBytes = if (cfg.features.chunkedUploads) cfg.maxChunkedTotalBytes else cfg.maxAttachmentBytes
           Surface(
-            color = BgSurfaceElevated,
+            color = BgInset,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, BorderColor),
             modifier = Modifier.fillMaxWidth(),
@@ -527,9 +577,9 @@ fun CreateSecretScreen(
                   Text(
                     text =
                       if (totalAttBytes > cfg.maxAttachmentBytes) {
-                        "Large upload: automatic encrypted chunking enabled"
+                        "Large upload: encrypted chunking enabled"
                       } else {
-                        "Attach one or more files — encrypted locally before upload"
+                        "Attach files encrypted locally before upload"
                       },
                     color = TextMuted,
                     fontSize = 11.sp,
@@ -545,7 +595,14 @@ fun CreateSecretScreen(
                   border = BorderStroke(1.dp, BorderColor),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                  Text(text = "📎 Add Files", color = AccentPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                  Icon(
+                    imageVector = BurnBinIcons.Paperclip,
+                    contentDescription = null,
+                    tint = SecretGreenText,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(text = "Add Files", color = SecretGreenText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
               }
 
@@ -557,7 +614,7 @@ fun CreateSecretScreen(
                       modifier =
                         Modifier
                           .fillMaxWidth()
-                          .background(BgPrimary, RoundedCornerShape(8.dp))
+                          .background(BgSurfaceElevated, RoundedCornerShape(8.dp))
                           .padding(horizontal = 10.dp, vertical = 6.dp),
                       horizontalArrangement = Arrangement.SpaceBetween,
                       verticalAlignment = Alignment.CenterVertically,
@@ -570,17 +627,16 @@ fun CreateSecretScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                       )
-                      Text(
-                        text = "✕",
-                        color = DangerTextLight,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                      Icon(
+                        imageVector = BurnBinIcons.Close,
+                        contentDescription = "Remove ${att.name}",
+                        tint = DangerTextLight,
                         modifier =
                           Modifier
+                            .size(20.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .clickable { onRemoveAttachmentAt(idx) }
-                            .semantics { contentDescription = "Remove ${att.name}" }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(2.dp),
                       )
                     }
                   }
@@ -591,27 +647,27 @@ fun CreateSecretScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // Options Box
+          // Tier 2: Compact Destruction Defaults
           Column(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .background(BgSurfaceElevated, RoundedCornerShape(10.dp))
-                .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
+                .background(BgSurfaceElevated, RoundedCornerShape(12.dp))
+                .border(1.dp, BorderColor, RoundedCornerShape(12.dp))
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Column {
               Text(
                 text = "Expires After",
                 color = TextSecondary,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
               )
-              Spacer(modifier = Modifier.height(8.dp))
+              Spacer(modifier = Modifier.height(6.dp))
               FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 ttlOptions.forEach { (seconds, label) ->
                   SelectableChip(
@@ -627,13 +683,13 @@ fun CreateSecretScreen(
               Text(
                 text = "Destruction Rule",
                 color = TextSecondary,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
               )
-              Spacer(modifier = Modifier.height(8.dp))
+              Spacer(modifier = Modifier.height(6.dp))
               FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 viewOptions.forEach { (views, label) ->
                   SelectableChip(
@@ -648,238 +704,217 @@ fun CreateSecretScreen(
 
           Spacer(modifier = Modifier.height(12.dp))
 
-          // Passphrase Toggle
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { onToggleUsePassphrase(!state.usePassphrase) }
-                .padding(vertical = 4.dp),
+          // Tier 3: Additional Security (Progressive Disclosure)
+          DisclosureSection(
+            title = "Additional Security",
+            badgeText = if (activeSecurityCount > 0) "$activeSecurityCount active" else "Optional",
+            badgeActive = activeSecurityCount > 0,
+            expanded = showSecurityOptions,
+            onToggle = { showSecurityOptions = !showSecurityOptions },
           ) {
-            Checkbox(
-              checked = state.usePassphrase,
-              onCheckedChange = onToggleUsePassphrase,
-              colors =
-                CheckboxDefaults.colors(
-                  checkedColor = AccentPrimary,
-                  checkmarkColor = AccentDarkText,
-                  uncheckedColor = TextSecondary,
-                ),
-            )
-            Text(
-              text = "Protect with a custom passphrase (optional)",
-              color = TextSecondary,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-
-          if (state.usePassphrase) {
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-              value = state.passphrase,
-              onValueChange = onPassphraseChange,
-              placeholder = { Text("Enter a secret passphrase", color = TextMuted, fontSize = 14.sp) },
-              singleLine = true,
-              keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-              visualTransformation =
-                if (state.showPassphraseText) VisualTransformation.None else PasswordVisualTransformation(),
-              trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  TextButton(
-                    onClick = onGeneratePassphrase,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                  ) {
-                    Text(text = "🎲 Gen", color = AccentPrimary, fontSize = 12.sp)
-                  }
-                  TextButton(
-                    onClick = onToggleShowPassphrase,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                  ) {
-                    Text(
-                      text = if (state.showPassphraseText) "Hide" else "Show",
-                      color = AccentPrimary,
-                      fontSize = 12.sp,
-                    )
-                  }
-                }
-              },
-              shape = RoundedCornerShape(8.dp),
-              colors = burnBinTextFieldColors(),
-              modifier = Modifier.fillMaxWidth(),
-            )
-
-            val strength = remember(state.passphrase) { SecretCrypto.evaluatePassphraseStrength(state.passphrase) }
-            if (strength.score > 0) {
-              Spacer(modifier = Modifier.height(6.dp))
-              val barColor =
-                when (strength.score) {
-                  1 -> DangerPrimary
-                  2 -> WarningPrimary
-                  3 -> InfoPrimary
-                  else -> AccentPrimary
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                LinearProgressIndicator(
-                  progress = { strength.score / 4f },
-                  color = barColor,
-                  trackColor = BgPrimary,
-                  modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)),
-                )
-                Text(
-                  text = strength.label,
-                  color = TextSecondary,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = "The recipient will be required to enter this passphrase to decrypt the content.",
-              color = TextMuted,
-              fontSize = 12.sp,
-            )
-          }
-
-          // 2-Channel Split-Secret toggle
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { onToggleSplitSecret(!state.useSplitSecret) }
-                .padding(vertical = 2.dp),
-          ) {
-            Checkbox(
-              checked = state.useSplitSecret,
-              onCheckedChange = onToggleSplitSecret,
-              colors =
-                CheckboxDefaults.colors(
-                  checkedColor = AccentPrimary,
-                  checkmarkColor = AccentDarkText,
-                  uncheckedColor = TextSecondary,
-                ),
-            )
-            Column {
-              Text(
-                text = "2-Channel Split-Secret Mode",
-                color = TextSecondary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-              )
-              Text(
-                text = "Splits key into Link (Share A) + separate Share B recovery code.",
-                color = TextMuted,
-                fontSize = 11.sp,
-              )
-            }
-          }
-
-          // Burn Receipt opt-in
-          if (state.vaultConfig.features.receipts) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(8.dp))
-                  .clickable { onToggleBurnReceipt(!state.requestBurnReceipt) }
-                  .padding(vertical = 2.dp),
-            ) {
-              Checkbox(
-                checked = state.requestBurnReceipt,
-                onCheckedChange = onToggleBurnReceipt,
-                colors =
-                  CheckboxDefaults.colors(
-                    checkedColor = AccentPrimary,
-                    checkmarkColor = AccentDarkText,
-                    uncheckedColor = TextSecondary,
-                  ),
-              )
-              Column {
-                Text(
-                  text = "Request Burn Receipt",
-                  color = TextSecondary,
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                  text = "Check when consumed or burned without storing reader IP/UA.",
-                  color = TextMuted,
-                  fontSize = 11.sp,
-                )
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          OutlinedTextField(
-            value = state.localLabel,
-            onValueChange = onLocalLabelChange,
-            label = { Text("Local Tracker Label (optional — stays on this device)", fontSize = 12.sp) },
-            placeholder = { Text("e.g. Staging API key for Alex", color = TextMuted, fontSize = 13.sp) },
-            singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            colors = burnBinTextFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
-          )
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          // Collapsible "What Leaves Your Device" Inspector
-          Surface(
-            color = BgSurfaceElevated,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, BorderColor),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-              Row(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .clickable { showPrivacyInspector = !showPrivacyInspector },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggleUsePassphrase(!state.usePassphrase) }
+                    .padding(vertical = 2.dp),
               ) {
+                Checkbox(
+                  checked = state.usePassphrase,
+                  onCheckedChange = onToggleUsePassphrase,
+                  colors =
+                    CheckboxDefaults.colors(
+                      checkedColor = AccentPrimary,
+                      checkmarkColor = AccentDarkText,
+                      uncheckedColor = TextSecondary,
+                    ),
+                )
                 Text(
-                  text = "🔍 What Leaves Your Device",
-                  color = TextPrimary,
-                  fontSize = 12.sp,
+                  text = "Require a custom passphrase to decrypt",
+                  color = TextSecondary,
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                  text = if (showPrivacyInspector) "▲" else "▼",
-                  color = AccentPrimary,
-                  fontSize = 12.sp,
-                )
               }
-              if (showPrivacyInspector) {
-                Spacer(modifier = Modifier.height(6.dp))
-                val estPlainBytes =
-                  state.secretText.toByteArray(Charsets.UTF_8).size +
-                    state.credUsername.length + state.credPassword.length + state.wifiSsid.length +
-                    state.selectedAttachments.sumOf { it.size }
+
+              if (state.usePassphrase) {
+                OutlinedTextField(
+                  value = state.passphrase,
+                  onValueChange = onPassphraseChange,
+                  placeholder = { Text("Enter a secret passphrase", color = TextMuted, fontSize = 14.sp) },
+                  singleLine = true,
+                  keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                  visualTransformation =
+                    if (state.showPassphraseText) VisualTransformation.None else PasswordVisualTransformation(),
+                  trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      TextButton(
+                        onClick = onGeneratePassphrase,
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                      ) {
+                        Text(text = "Generate", color = SecretGreenText, fontSize = 12.sp)
+                      }
+                      TextButton(
+                        onClick = onToggleShowPassphrase,
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                      ) {
+                        Text(
+                          text = if (state.showPassphraseText) "Hide" else "Show",
+                          color = SecretGreenText,
+                          fontSize = 12.sp,
+                        )
+                      }
+                    }
+                  },
+                  shape = RoundedCornerShape(8.dp),
+                  colors = burnBinTextFieldColors(),
+                  modifier = Modifier.fillMaxWidth(),
+                )
+
+                val strength = remember(state.passphrase) { SecretCrypto.evaluatePassphraseStrength(state.passphrase) }
+                if (strength.score > 0) {
+                  val barColor =
+                    when (strength.score) {
+                      1 -> DangerPrimary
+                      2 -> WarningPrimary
+                      3 -> InfoPrimary
+                      else -> AccentPrimary
+                    }
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    LinearProgressIndicator(
+                      progress = { strength.score / 4f },
+                      color = barColor,
+                      trackColor = BgInset,
+                      modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)),
+                    )
+                    Text(
+                      text = strength.label,
+                      color = TextSecondary,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
+                }
+
                 Text(
-                  text =
-                    "• Uploaded: AES-256-GCM ciphertext (~${formatByteSize((estPlainBytes * 4 / 3) + 64)}), random IV, PBKDF2 salt (if passphrase).\n" +
-                      "• Never uploaded: Plaintext, filenames, local label, or #key= encryption key.\n" +
-                      "• Vault ceiling: ${formatByteSize(cfg.maxAttachmentBytes)} single / ${formatByteSize(cfg.maxChunkedTotalBytes)} chunked.",
+                  text = "Recipients get 5 attempts before the secret wipes locally.",
                   color = TextMuted,
                   fontSize = 11.sp,
-                  lineHeight = 16.sp,
                 )
               }
+
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggleSplitSecret(!state.useSplitSecret) }
+                    .padding(vertical = 2.dp),
+              ) {
+                Checkbox(
+                  checked = state.useSplitSecret,
+                  onCheckedChange = onToggleSplitSecret,
+                  colors =
+                    CheckboxDefaults.colors(
+                      checkedColor = AccentPrimary,
+                      checkmarkColor = AccentDarkText,
+                      uncheckedColor = TextSecondary,
+                    ),
+                )
+                Column {
+                  Text(
+                    text = "Split key across 2 channels",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = "Link carries Share A; you send Share B separately.",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                  )
+                }
+              }
+
+              if (state.vaultConfig.features.receipts) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable { onToggleBurnReceipt(!state.requestBurnReceipt) }
+                      .padding(vertical = 2.dp),
+                ) {
+                  Checkbox(
+                    checked = state.requestBurnReceipt,
+                    onCheckedChange = onToggleBurnReceipt,
+                    colors =
+                      CheckboxDefaults.colors(
+                        checkedColor = AccentPrimary,
+                        checkmarkColor = AccentDarkText,
+                        uncheckedColor = TextSecondary,
+                      ),
+                  )
+                  Column {
+                    Text(
+                      text = "Enable burn receipt",
+                      color = TextSecondary,
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                      text = "Verify consumption or expiry in Activity without storing reader metadata.",
+                      color = TextMuted,
+                      fontSize = 11.sp,
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
+
+          // Tier 4: Local Label & Payload Inspector
+          DisclosureSection(
+            title = "Local Label & Payload Inspector",
+            badgeText = "Privacy check",
+            expanded = showPrivacyInspector,
+            onToggle = { showPrivacyInspector = !showPrivacyInspector },
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              OutlinedTextField(
+                value = state.localLabel,
+                onValueChange = onLocalLabelChange,
+                label = { Text("Local Label (stays on this device)", fontSize = 12.sp) },
+                placeholder = { Text("e.g. Staging API key for Alex", color = TextMuted, fontSize = 13.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(8.dp),
+                colors = burnBinTextFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+              )
+
+              val estPlainBytes =
+                state.secretText.toByteArray(Charsets.UTF_8).size +
+                  state.credUsername.length + state.credPassword.length + state.wifiSsid.length +
+                  state.selectedAttachments.sumOf { it.size }
+              Text(
+                text =
+                  "Uploaded: AES-256-GCM ciphertext (~${formatByteSize((estPlainBytes * 4 / 3) + 64)}), IV, optional salt.\n" +
+                    "Never uploaded: Plaintext, filenames, local label, Share B, or #key=.\n" +
+                    "Vault ceiling: ${formatByteSize(cfg.maxAttachmentBytes)} single / ${formatByteSize(cfg.maxChunkedTotalBytes)} chunked.",
+                color = TextMuted,
+                style = TabularMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 16.sp),
+              )
             }
           }
 
@@ -892,7 +927,7 @@ fun CreateSecretScreen(
             )
           }
 
-          Spacer(modifier = Modifier.height(18.dp))
+          Spacer(modifier = Modifier.height(16.dp))
 
           Button(
             onClick = onSubmitSecret,
@@ -921,8 +956,14 @@ fun CreateSecretScreen(
                 fontSize = 15.sp,
               )
             } else {
+              Icon(
+                imageVector = BurnBinIcons.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = "🔒 Create Encrypted Secret Link",
+                text = "Encrypt & Create Link",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
               )
@@ -939,17 +980,25 @@ fun CreateSecretScreen(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(20.dp)) {
-          Text(
-            text = "🔥 Secret Created & Armed",
-            color = TextPrimary,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-          )
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+              imageVector = BurnBinIcons.Shield,
+              contentDescription = null,
+              tint = SecretGreenText,
+              modifier = Modifier.size(22.dp),
+            )
+            Text(
+              text = "Secret Armed & Ready",
+              color = SecretGreenText,
+              fontSize = 20.sp,
+              fontWeight = FontWeight.Bold,
+            )
+          }
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Your secret has been encrypted and stored. Share this one-time link with your recipient:",
+            text = "Your secret is encrypted and stored. Share this one-time link with your recipient:",
             color = TextSecondary,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
           )
 
           val expiryLabel = TrackedSecretsStore.formatAbsoluteExpiry(state.generatedExpiresAtSec)
@@ -958,17 +1007,16 @@ fun CreateSecretScreen(
             Text(
               text = "Expires $expiryLabel",
               color = TextMuted,
-              fontSize = 12.sp,
+              style = TabularMonoTextStyle.copy(fontSize = 12.sp),
             )
           }
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          Text(
-            text = "🔒 Hash-Only (#key=): The decryption key stays strictly in the URL fragment and is never sent in HTTP requests.",
-            color = TextMuted,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
+          AlertBox(
+            type = AlertType.INFO,
+            title = "Fragment-Only Key (#key=):",
+            message = "The 256-bit key lives only in the URL hash and never hits server logs.",
           )
 
           Spacer(modifier = Modifier.height(10.dp))
@@ -978,13 +1026,13 @@ fun CreateSecretScreen(
               modifier =
                 Modifier
                   .fillMaxWidth()
-                  .background(BgPrimary, RoundedCornerShape(8.dp))
+                  .background(BgInset, RoundedCornerShape(8.dp))
                   .border(1.dp, AccentPrimary, RoundedCornerShape(8.dp))
                   .padding(12.dp)
             ) {
               Text(
                 text = shareUrl,
-                color = AccentPrimary,
+                color = SecretGreenText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -995,18 +1043,26 @@ fun CreateSecretScreen(
           if (state.generatedShareB != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
-              color = BgSurfaceElevated,
+              color = WarningPrimary.copy(alpha = 0.1f),
               shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(1.dp, WarningPrimary.copy(alpha = 0.5f)),
+              border = BorderStroke(1.dp, WarningPrimary.copy(alpha = 0.45f)),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                  text = "🔑 2-Channel Share B (Send via a different channel!)",
-                  color = WarningTextLight,
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.Bold,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Icon(
+                    imageVector = BurnBinIcons.Key,
+                    contentDescription = null,
+                    tint = WarningTextLight,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Text(
+                    text = "Second-Channel Key (Share B)",
+                    color = WarningTextLight,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 SelectionContainer {
                   Text(
@@ -1025,8 +1081,8 @@ fun CreateSecretScreen(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                   ) {
                     Text(
-                      text = if (state.copyShareBFeedback) "✓ Copied Share B" else "📋 Copy Share B",
-                      color = AccentPrimary,
+                      text = if (state.copyShareBFeedback) "Copied Share B" else "Copy Share B",
+                      color = SecretGreenText,
                       fontSize = 12.sp,
                     )
                   }
@@ -1036,7 +1092,7 @@ fun CreateSecretScreen(
                     border = BorderStroke(1.dp, BorderColor),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                   ) {
-                    Text(text = "📤 Share B", color = TextPrimary, fontSize = 12.sp)
+                    Text(text = "Share B", color = TextPrimary, fontSize = 12.sp)
                   }
                 }
               }
@@ -1056,13 +1112,13 @@ fun CreateSecretScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = "🔒 Auto-clearing clipboard in ${state.clipboardCountdownSeconds}s",
+                text = "Auto-clearing clipboard in ${state.clipboardCountdownSeconds}s",
                 color = WarningTextLight,
-                fontSize = 12.sp,
+                style = TabularMonoTextStyle.copy(fontSize = 12.sp),
               )
               Text(
                 text = "Clear Now",
-                color = AccentPrimary,
+                color = SecretGreenText,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onClearClipboardNow() },
@@ -1088,8 +1144,14 @@ fun CreateSecretScreen(
               contentPadding = PaddingValues(vertical = 12.dp),
               modifier = Modifier.weight(1f),
             ) {
+              Icon(
+                imageVector = if (state.copyLinkFeedback) BurnBinIcons.Check else BurnBinIcons.Copy,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = if (state.copyLinkFeedback) "✓ Copied!" else "📋 Copy Link",
+                text = if (state.copyLinkFeedback) "Copied" else "Copy Link",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
               )
@@ -1109,8 +1171,14 @@ fun CreateSecretScreen(
               contentPadding = PaddingValues(vertical = 12.dp),
               modifier = Modifier.weight(1f),
             ) {
+              Icon(
+                imageVector = BurnBinIcons.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = "📤 Share Link",
+                text = "Share Link",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
               )
@@ -1142,7 +1210,7 @@ fun CreateSecretScreen(
             contentPadding = PaddingValues(vertical = 11.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Text(text = "✉️ Share + Safety Note", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(text = "Share + Safety Note", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
           }
 
           Spacer(modifier = Modifier.height(10.dp))
@@ -1151,12 +1219,12 @@ fun CreateSecretScreen(
             onClick = { showQrCard = !showQrCard },
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, BorderColor),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentPrimary),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = SecretGreenText),
             contentPadding = PaddingValues(vertical = 10.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
-              text = if (showQrCard) "▲ Hide QR Code" else "📱 Show QR Code (In-Person Scan)",
+              text = if (showQrCard) "Hide QR Code" else "Show QR Code (Second Device)",
               fontWeight = FontWeight.SemiBold,
               fontSize = 13.sp,
             )
@@ -1203,7 +1271,7 @@ fun CreateSecretScreen(
                   border = BorderStroke(1.dp, BorderColor),
                   modifier = Modifier.weight(1f),
                 ) {
-                  Text(text = "💾 Save QR PNG", color = TextPrimary, fontSize = 12.sp)
+                  Text(text = "Save QR PNG", color = TextPrimary, fontSize = 12.sp)
                 }
                 OutlinedButton(
                   onClick = {
@@ -1214,7 +1282,7 @@ fun CreateSecretScreen(
                   border = BorderStroke(1.dp, BorderColor),
                   modifier = Modifier.weight(1f),
                 ) {
-                  Text(text = "📤 Share QR", color = AccentPrimary, fontSize = 12.sp)
+                  Text(text = "Share QR", color = SecretGreenText, fontSize = 12.sp)
                 }
               }
             }
@@ -1224,9 +1292,8 @@ fun CreateSecretScreen(
 
           AlertBox(
             type = AlertType.WARNING,
-            title = "Burn Warning:",
-            message =
-              "The server will permanently delete this secret once the view limit is reached. Do not open the link yourself if you selected 1 view!",
+            title = "Do Not Preview Your Link:",
+            message = "Opening a single-use link yourself immediately consumes and burns it.",
           )
 
           Spacer(modifier = Modifier.height(14.dp))
@@ -1243,7 +1310,7 @@ fun CreateSecretScreen(
               contentPadding = PaddingValues(vertical = 12.dp),
               modifier = Modifier.weight(1f),
             ) {
-              Text(text = "🔓 Open Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+              Text(text = "Open Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
 
             OutlinedButton(
@@ -1257,31 +1324,13 @@ fun CreateSecretScreen(
               contentPadding = PaddingValues(vertical = 12.dp),
               modifier = Modifier.weight(1f),
             ) {
-              Text(text = "+ Create Another", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+              Text(text = "Share Another", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
           }
         }
       }
     }
 
-    SentSecretsSection(
-      trackedSecrets = state.trackedSecrets,
-      trackingDisabled = state.trackingDisabled,
-      trackerError = state.trackerError,
-      onCheckStatus = onCheckTrackedStatus,
-      onBurnNow = onBurnTrackedSecret,
-      onDismiss = onDismissTrackedSecret,
-      onClearAll = onClearAllTrackedSecrets,
-    )
-
-    SecurityHighlightsSection()
-
-    Text(
-      text = "Zero-Knowledge BurnBin v3 • AES-256-GCM + PBKDF2-600k • No cookies or trackers",
-      color = TextMuted,
-      fontSize = 12.sp,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-    )
+    TrustFooter()
   }
 }

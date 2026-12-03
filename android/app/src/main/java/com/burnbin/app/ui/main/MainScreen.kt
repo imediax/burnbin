@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import com.burnbin.app.theme.BgSurface
 import com.burnbin.app.theme.BurnBinTheme
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
+import com.burnbin.app.ui.components.ActivityBottomSheet
 import com.burnbin.app.ui.components.AppLockScreen
 import com.burnbin.app.ui.components.BurnBinHeader
 import com.burnbin.app.ui.components.BurnBinTab
@@ -65,6 +67,8 @@ fun MainScreen(
   val lifecycleOwner = LocalLifecycleOwner.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+  var showActivitySheet by rememberSaveable { mutableStateOf(false) }
+  var initialActivityTab by rememberSaveable { mutableIntStateOf(0) }
 
   val isRevealedVisible =
     state.revealUiState is RevealUiState.Revealed || state.dropRevealedContent != null
@@ -127,7 +131,12 @@ fun MainScreen(
       modifier = Modifier.fillMaxSize(),
     ) {
       BurnBinHeader(
+        activityCount = state.trackedSecrets.size + state.trackedDrops.size,
         onLogoClick = { viewModel.selectTab(BurnBinTab.CREATE) },
+        onActivityClick = {
+          initialActivityTab = if (state.activeTab == BurnBinTab.DROP) 1 else 0
+          showActivitySheet = true
+        },
         onSettingsClick = { showSettingsDialog = true },
       )
 
@@ -164,10 +173,6 @@ fun MainScreen(
               onClearClipboardNow = viewModel::clearClipboardNow,
               onOpenGeneratedInReveal = viewModel::openGeneratedInReveal,
               onResetCreateForm = viewModel::resetCreateForm,
-              onCheckTrackedStatus = viewModel::checkTrackedSecretStatus,
-              onBurnTrackedSecret = viewModel::revokeTrackedSecret,
-              onDismissTrackedSecret = viewModel::dismissTrackedSecret,
-              onClearAllTrackedSecrets = viewModel::clearAllTrackedSecrets,
               onStartSavingFile = viewModel::onStartSavingAttachment,
               onFinishSavingFile = viewModel::onFinishSavingAttachment,
               onBeforeExternalActivity = viewModel::suppressNextAppLockOnce,
@@ -201,9 +206,10 @@ fun MainScreen(
               onCreateDrop = viewModel::createDeadDrop,
               onCopyDropUrl = viewModel::copyGeneratedDropUrl,
               onClearGeneratedDrop = viewModel::clearGeneratedDrop,
-              onCheckDropStatus = viewModel::checkDropStatusAndConsume,
-              onRevokeDrop = viewModel::revokeTrackedDrop,
-              onDismissDrop = viewModel::dismissTrackedDrop,
+              onOpenRequestsInActivity = {
+                initialActivityTab = 1
+                showActivitySheet = true
+              },
               onClearDropRevealed = viewModel::clearDropRevealed,
               onCopySecretText = viewModel::copyRevealedSecret,
               onDropLinkInputChange = viewModel::updateDropLinkInput,
@@ -254,7 +260,7 @@ fun MainScreen(
       textContentColor = TextSecondary,
       title = {
         SecureDialogEffect(secure = state.secureScreenEnabled)
-        Text(text = "⚠️ External Vault Origin", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(text = "External Vault Origin", fontWeight = FontWeight.Bold, fontSize = 17.sp)
       },
       text = {
         Text(
@@ -316,6 +322,31 @@ fun MainScreen(
         }
         res
       },
+    )
+  }
+
+  if (showActivitySheet && !state.isAppLocked) {
+    ActivityBottomSheet(
+      initialTab = initialActivityTab,
+      trackedSecrets = state.trackedSecrets,
+      trackedDrops = state.trackedDrops,
+      trackingDisabled = state.trackingDisabled,
+      trackerError = state.trackerError,
+      dropError = state.dropErrorBanner,
+      onDismissRequest = { showActivitySheet = false },
+      onCheckSecretStatus = viewModel::checkTrackedSecretStatus,
+      onBurnSecretNow = viewModel::revokeTrackedSecret,
+      onDismissSecret = viewModel::dismissTrackedSecret,
+      onClearAllSecrets = viewModel::clearAllTrackedSecrets,
+      onCheckDropStatus = { drop ->
+        if (drop.status == "filled") {
+          showActivitySheet = false
+        }
+        viewModel.checkDropStatusAndConsume(drop)
+      },
+      onRevokeDrop = viewModel::revokeTrackedDrop,
+      onDismissDrop = viewModel::dismissTrackedDrop,
+      onClearAllDrops = viewModel::clearAllTrackedDrops,
     )
   }
 }

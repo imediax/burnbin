@@ -51,7 +51,7 @@ BurnBin operates under a zero-knowledge threat model:
 - **Zero-Knowledge Burn Receipts:** Optional status tombstones (`GET /api/secrets/<id>/receipt` with `X-BurnBin-Status-Token`) distinguish **Active**, **Consumed**, **Revoked**, and **Expired** without logging reader IPs or keys.
 - **2,048-Word Passphrase & Strong Password Generators:** Shared BIP-39 2,048-word 5-word passphrase generator (~61.5 bits), configurable CSPRNG password generator (`16 / 24 / 32`), and diversity-aware strength meter.
 - **Zero-Dependency Node 22+ CLI (`cli/burnbin.mjs`):** Pipe stdin or attach multiple files straight from your terminal (`create`, `reveal`, `status`, `burn`, `drop-create`, `drop-submit`, `drop-consume`) with terminal QR output.
-- **PWA + Native Android App (No WebView):** Strict-CSP Web/PWA (`manifest.webmanifest` + hardened `burnbin-shell-v2` Service Worker) and pure Jetpack Compose Android client with **Biometric / PIN App Lock**, unconditional `FLAG_SECURE` default, `ON_STOP` wipe, Android Keystore-encrypted tracker storage, `ACTION_SEND` sharing, and App Links (`/.well-known/assetlinks.json`).
+- **PWA + Native Android App (No WebView):** Strict-CSP Web/PWA (`manifest.webmanifest` + `burnbin-shell-v3` Service Worker) and pure Jetpack Compose Android client featuring a Slate-Obsidian WCAG AA redesign (`Share | Open | Request` + unified Activity drawer / bottom sheet, 4-tier progressive disclosure, monochrome SVG/Vector icons), **Biometric / PIN App Lock**, unconditional `FLAG_SECURE` default, `ON_STOP` wipe, Android Keystore-encrypted tracker storage, `ACTION_SEND` sharing, and App Links (`/.well-known/assetlinks.json`).
 
 ---
 
@@ -136,7 +136,7 @@ Artifact Registry Cloud Build configuration is in [`cloudbuild.yaml`](cloudbuild
 
 ## 📱 Android App & Sideloading Guide
 
-- **Direct Download:** [**BurnBin.apk (v3.0.0)**](https://github.com/imediax/burnbin/releases/download/v3.0.0/BurnBin.apk) ([Latest Release](https://github.com/imediax/burnbin/releases/latest))
+- **Direct Download:** [**BurnBin.apk (v3.1.0)**](https://github.com/imediax/burnbin/releases/download/v3.1.0/BurnBin.apk) ([Latest Release](https://github.com/imediax/burnbin/releases/latest))
 - **Signing Certificate SHA-256 Fingerprint:**  
   `FE:44:EB:5B:68:84:F9:C7:5A:67:5F:E1:81:F1:EF:9B:21:0C:05:9E:6E:C6:4B:90:D2:83:C2:11:7B:A5:4D:A5`
 - **Source Code:** Located in [`android/`](android/).

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -59,26 +61,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnbin.app.crypto.DecodedAttachment
-import com.burnbin.app.data.TrackedDropItem
 import com.burnbin.app.security.formatByteSize
 import com.burnbin.app.security.generateQrBitmap
 import com.burnbin.app.security.readClipboard
 import com.burnbin.app.security.writeBytesToUri
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
-import com.burnbin.app.theme.BgPrimary
+import com.burnbin.app.theme.BgInset
 import com.burnbin.app.theme.BgSurface
 import com.burnbin.app.theme.BgSurfaceElevated
 import com.burnbin.app.theme.BorderColor
-import com.burnbin.app.theme.DangerPrimary
 import com.burnbin.app.theme.DangerTextLight
 import com.burnbin.app.theme.SecretGreenText
+import com.burnbin.app.theme.TabularMonoTextStyle
 import com.burnbin.app.theme.TextMuted
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
 import com.burnbin.app.ui.components.AlertBox
 import com.burnbin.app.ui.components.AlertType
+import com.burnbin.app.ui.components.BurnBinIcons
 import com.burnbin.app.ui.components.SelectableChip
+import com.burnbin.app.ui.components.TrustFooter
 import com.burnbin.app.ui.components.burnBinTextFieldColors
 import com.burnbin.app.ui.components.shareTextIntent
 import com.burnbin.app.ui.main.BurnBinUiState
@@ -98,9 +101,7 @@ fun DropSecretScreen(
   onCreateDrop: () -> Unit,
   onCopyDropUrl: () -> Unit,
   onClearGeneratedDrop: () -> Unit,
-  onCheckDropStatus: (TrackedDropItem) -> Unit,
-  onRevokeDrop: (TrackedDropItem) -> Unit,
-  onDismissDrop: (String) -> Unit,
+  onOpenRequestsInActivity: () -> Unit,
   onClearDropRevealed: () -> Unit,
   onCopySecretText: (String) -> Unit,
   onDropLinkInputChange: (String) -> Unit,
@@ -156,23 +157,23 @@ fun DropSecretScreen(
         .fillMaxSize()
         .verticalScroll(scrollState)
         .padding(horizontal = 16.dp, vertical = 6.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       SelectableChip(
-        label = "📥 Request Secret",
+        label = "Request Secret",
         selected = modeIsRequest,
         onClick = { modeIsRequest = true },
       )
       SelectableChip(
-        label = "📤 Drop Secret",
+        label = "Send to Request",
         selected = !modeIsRequest,
         onClick = { modeIsRequest = false },
       )
     }
 
     if (!state.dropErrorBanner.isNullOrBlank()) {
-      AlertBox(type = AlertType.DANGER, title = "Dead-Drop Error:", message = state.dropErrorBanner)
+      AlertBox(type = AlertType.DANGER, title = "Request Error:", message = state.dropErrorBanner)
     }
 
     if (modeIsRequest) {
@@ -184,17 +185,17 @@ fun DropSecretScreen(
       ) {
         Column(modifier = Modifier.padding(20.dp)) {
           Text(
-            text = "Request a Secret (ECDH Dead-Drop)",
+            text = "Request a Secret",
             color = TextPrimary,
-            fontSize = 19.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Generate an ephemeral P-256 keypair locally. Share the Dead-Drop link so someone can encrypt a secret that only your device can unlock.",
+            text = "Create a one-time request link so someone else can send you credentials or files safely. Only your device can decrypt what they send.",
             color = TextSecondary,
             fontSize = 13.sp,
-            lineHeight = 18.sp,
+            lineHeight = 19.sp,
           )
 
           if (state.generatedDropUrl == null) {
@@ -202,7 +203,7 @@ fun DropSecretScreen(
             OutlinedTextField(
               value = state.dropRequestLabel,
               onValueChange = onDropLabelChange,
-              label = { Text("Request Label (optional — local only)", fontSize = 12.sp) },
+              label = { Text("Local Request Label (stays on this device)", fontSize = 12.sp) },
               singleLine = true,
               colors = burnBinTextFieldColors(),
               modifier = Modifier.fillMaxWidth(),
@@ -228,9 +229,35 @@ fun DropSecretScreen(
               colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary, contentColor = AccentDarkText),
               modifier = Modifier.fillMaxWidth(),
             ) {
+              Icon(
+                imageVector = BurnBinIcons.Inbox,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = if (state.isCreatingDrop) "Generating P-256 Keys..." else "📥 Create Dead-Drop Request",
+                text = if (state.isCreatingDrop) "Generating Keys..." else "Generate Request Link",
                 fontWeight = FontWeight.Bold,
+              )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+              onClick = onOpenRequestsInActivity,
+              shape = RoundedCornerShape(10.dp),
+              border = BorderStroke(1.dp, BorderColor),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Icon(
+                imageVector = BurnBinIcons.Activity,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Open Tracked Requests in Activity (${state.trackedDrops.size})",
+                color = TextPrimary,
+                fontSize = 13.sp,
               )
             }
           } else {
@@ -246,13 +273,13 @@ fun DropSecretScreen(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .background(BgPrimary, RoundedCornerShape(8.dp))
+                    .background(BgInset, RoundedCornerShape(8.dp))
                     .border(1.dp, AccentPrimary, RoundedCornerShape(8.dp))
                     .padding(12.dp)
               ) {
                 Text(
                   text = state.generatedDropUrl,
-                  color = AccentPrimary,
+                  color = SecretGreenText,
                   fontFamily = FontFamily.Monospace,
                   fontSize = 12.sp,
                 )
@@ -270,7 +297,7 @@ fun DropSecretScreen(
               ) {
                 Image(
                   bitmap = bmp.asImageBitmap(),
-                  contentDescription = "Dead-Drop QR Code",
+                  contentDescription = "Request QR Code",
                   modifier = Modifier.size(180.dp).padding(10.dp),
                 )
               }
@@ -283,17 +310,29 @@ fun DropSecretScreen(
                 border = BorderStroke(1.dp, BorderColor),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = if (state.copyDropLinkFeedback) "✓ Copied!" else "📋 Copy")
+                Icon(
+                  imageVector = if (state.copyDropLinkFeedback) BurnBinIcons.Check else BurnBinIcons.Copy,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = if (state.copyDropLinkFeedback) "Copied" else "Copy")
               }
               Button(
                 onClick = {
                   onBeforeExternalActivity()
-                  shareTextIntent(context, state.generatedDropUrl, "Share BurnBin Dead-Drop")
+                  shareTextIntent(context, state.generatedDropUrl, "Share BurnBin Request Link")
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary, contentColor = AccentDarkText),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = "📤 Share", fontWeight = FontWeight.Bold)
+                Icon(
+                  imageVector = BurnBinIcons.Share,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = "Share", fontWeight = FontWeight.Bold)
               }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -302,7 +341,7 @@ fun DropSecretScreen(
               border = BorderStroke(1.dp, BorderColor),
               modifier = Modifier.fillMaxWidth(),
             ) {
-              Text(text = "+ New Dead-Drop Request", color = TextPrimary)
+              Text(text = "Create Another Request", color = TextPrimary)
             }
           }
         }
@@ -322,8 +361,16 @@ fun DropSecretScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(text = "🔓 Decrypted Dead-Drop", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-              TextButton(onClick = onClearDropRevealed) { Text(text = "✕ Close", color = DangerTextLight) }
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                  imageVector = BurnBinIcons.Unlock,
+                  contentDescription = null,
+                  tint = SecretGreenText,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(text = "Decrypted Submission", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+              }
+              TextButton(onClick = onClearDropRevealed) { Text(text = "Wipe", color = DangerTextLight) }
             }
             if (revealed.text.isNotBlank()) {
               SelectionContainer {
@@ -331,7 +378,7 @@ fun DropSecretScreen(
                   modifier =
                     Modifier
                       .fillMaxWidth()
-                      .background(BgPrimary, RoundedCornerShape(8.dp))
+                      .background(BgInset, RoundedCornerShape(8.dp))
                       .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
                       .padding(12.dp)
                 ) {
@@ -343,7 +390,7 @@ fun DropSecretScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary, contentColor = AccentDarkText),
                 modifier = Modifier.fillMaxWidth(),
               ) {
-                Text(text = "📋 Copy Secret", fontWeight = FontWeight.Bold)
+                Text(text = "Copy Secret", fontWeight = FontWeight.Bold)
               }
             }
             revealed.attachments.forEach { att ->
@@ -357,7 +404,7 @@ fun DropSecretScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = "📎 ${att.name} (${formatByteSize(att.size)})",
+                  text = "${att.name} (${formatByteSize(att.size)})",
                   color = TextPrimary,
                   fontSize = 12.sp,
                   maxLines = 1,
@@ -372,80 +419,7 @@ fun DropSecretScreen(
                     saveFileLauncher.launch(att.name)
                   }
                 ) {
-                  Text(text = "⬇ Save", color = AccentPrimary)
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Tracked Dead-Drops
-      Surface(
-        color = BgSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, BorderColor),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = "📬 Incoming Dead-Drops (${state.trackedDrops.size})",
-            color = TextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-          )
-          if (state.trackedDrops.isEmpty()) {
-            Text(text = "No Dead-Drop requests on this device yet.", color = TextMuted, fontSize = 12.sp)
-          } else {
-            state.trackedDrops.forEach { drop ->
-              Surface(
-                color = BgSurfaceElevated,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BorderColor),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Text(
-                      text = drop.label.ifBlank { "Drop #${drop.id}" },
-                      color = TextPrimary,
-                      fontSize = 13.sp,
-                      fontWeight = FontWeight.SemiBold,
-                      modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                      text = drop.status.uppercase(),
-                      color = if (drop.status == "filled" || drop.status == "open") AccentPrimary else TextMuted,
-                      fontSize = 11.sp,
-                      fontWeight = FontWeight.Bold,
-                    )
-                  }
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (drop.readToken.isNotBlank() && drop.privateKeyPkcs8B64u.isNotBlank()) {
-                      OutlinedButton(
-                        onClick = { onCheckDropStatus(drop) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                      ) {
-                        Text(text = "🔄 Check / Unlock", color = AccentPrimary, fontSize = 11.sp)
-                      }
-                      OutlinedButton(
-                        onClick = { onRevokeDrop(drop) },
-                        border = BorderStroke(1.dp, DangerPrimary.copy(alpha = 0.5f)),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                      ) {
-                        Text(text = "🔥 Revoke", color = DangerTextLight, fontSize = 11.sp)
-                      }
-                    }
-                    TextButton(
-                      onClick = { onDismissDrop(drop.id) },
-                      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                      Text(text = "✕", color = TextMuted, fontSize = 12.sp)
-                    }
-                  }
+                  Text(text = "Save", color = SecretGreenText)
                 }
               }
             }
@@ -453,7 +427,7 @@ fun DropSecretScreen(
         }
       }
     } else {
-      // Drop Secret (Sender)
+      // Send to Request (Sender)
       Surface(
         color = BgSurface,
         shape = RoundedCornerShape(16.dp),
@@ -466,20 +440,20 @@ fun DropSecretScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(text = "Send to a Dead-Drop", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = "Send an Encrypted Secret", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               Text(
-                text = "📷 Scan",
-                color = AccentPrimary,
+                text = "Scan QR",
+                color = SecretGreenText,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable {
                   onBeforeExternalActivity()
-                  qrScanLauncher.launch(ScanOptions().apply { setPrompt("Scan Dead-Drop QR"); setBeepEnabled(false) })
+                  qrScanLauncher.launch(ScanOptions().apply { setPrompt("Scan Request QR"); setBeepEnabled(false) })
                 },
               )
               Text(
-                text = "📋 Paste",
-                color = AccentPrimary,
+                text = "Paste",
+                color = SecretGreenText,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable {
                   val clip = readClipboard(context)
@@ -494,7 +468,7 @@ fun DropSecretScreen(
 
           OutlinedTextField(
             value = state.dropLinkInput,
-            onValueChange = onDropLabelChangeOrLink@{ onDropLinkInputChange(it) },
+            onValueChange = { onDropLinkInputChange(it) },
             placeholder = { Text("${state.serverUrl}/drop/...#pub=...&wt=...", color = TextMuted, fontSize = 12.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
@@ -509,7 +483,7 @@ fun DropSecretScreen(
             border = BorderStroke(1.dp, BorderColor),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Text(text = "🔍 Verify Dead-Drop Link")
+            Text(text = "Verify Request Link")
           }
 
           when (val ds = state.dropSubmitUiState) {
@@ -523,15 +497,59 @@ fun DropSecretScreen(
               AlertBox(type = AlertType.DANGER, title = null, message = ds.message)
             }
             is DropSubmitUiState.Ready -> {
-              AlertBox(
-                type = AlertType.INFO,
-                title = "Recipient Key Verified:",
-                message = "Fingerprint ${ds.meta.pubFingerprint.take(16)}... matched.",
-              )
+              var showKeyDetails by rememberSaveable(ds.meta.pubFingerprint) { mutableStateOf(false) }
+              Surface(
+                color = AccentPrimary.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  Row(
+                    modifier =
+                      Modifier
+                        .fillMaxWidth()
+                        .clickable { showKeyDetails = !showKeyDetails }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Icon(
+                        imageVector = BurnBinIcons.Shield,
+                        contentDescription = null,
+                        tint = SecretGreenText,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Text(
+                        text = "Verified recipient key",
+                        color = SecretGreenText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                      )
+                    }
+                    Text(
+                      text = if (showKeyDetails) "Hide" else "Fingerprint",
+                      color = TextSecondary,
+                      fontSize = 11.sp,
+                    )
+                  }
+                  AnimatedVisibility(visible = showKeyDetails) {
+                    Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                      Text(
+                        text = ds.meta.pubFingerprint.uppercase().chunked(4).joinToString(" "),
+                        color = TextPrimary,
+                        style = TabularMonoTextStyle.copy(fontSize = 11.sp),
+                      )
+                    }
+                  }
+                }
+              }
+
               OutlinedTextField(
                 value = state.dropSubmitText,
                 onValueChange = onDropSubmitTextChange,
-                label = { Text("Secret to Drop", fontSize = 12.sp) },
+                label = { Text("Secret Content", fontSize = 12.sp) },
                 minLines = 4,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 colors = burnBinTextFieldColors(),
@@ -545,7 +563,7 @@ fun DropSecretScreen(
                 border = BorderStroke(1.dp, BorderColor),
                 modifier = Modifier.fillMaxWidth(),
               ) {
-                Text(text = "📎 Attach Files (${state.dropSubmitAttachments.size})", color = AccentPrimary)
+                Text(text = "Attach Files (${state.dropSubmitAttachments.size})", color = SecretGreenText)
               }
               state.dropSubmitAttachments.forEachIndexed { idx, att ->
                 Row(
@@ -554,8 +572,9 @@ fun DropSecretScreen(
                 ) {
                   Text(text = "${att.name} (${formatByteSize(att.size)})", color = TextSecondary, fontSize = 12.sp)
                   Text(
-                    text = "✕",
+                    text = "Remove",
                     color = DangerTextLight,
+                    fontSize = 12.sp,
                     modifier = Modifier.clickable { onRemoveDropAttachmentAt(idx) },
                   )
                 }
@@ -569,8 +588,14 @@ fun DropSecretScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary, contentColor = AccentDarkText),
                 modifier = Modifier.fillMaxWidth(),
               ) {
+                Icon(
+                  imageVector = BurnBinIcons.Lock,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                  text = if (ds.isSubmitting) "Encrypting & Submitting..." else "🔒 Encrypt & Drop Secret",
+                  text = if (ds.isSubmitting) "Encrypting & Sending..." else "Encrypt & Deliver Secret",
                   fontWeight = FontWeight.Bold,
                 )
               }
@@ -578,8 +603,8 @@ fun DropSecretScreen(
             is DropSubmitUiState.Submitted -> {
               AlertBox(
                 type = AlertType.INFO,
-                title = "Dropped!",
-                message = "Your encrypted secret has been delivered to Dead-Drop #${ds.dropId}. Only the requester can unlock it.",
+                title = "Delivered & Locked:",
+                message = "Your encrypted secret was delivered for request #${ds.dropId}. Only the requester can unlock it.",
               )
               OutlinedButton(onClick = onResetDropSubmit, modifier = Modifier.fillMaxWidth()) {
                 Text(text = "Done", color = TextPrimary)
@@ -589,5 +614,7 @@ fun DropSecretScreen(
         }
       }
     }
+
+    TrustFooter()
   }
 }

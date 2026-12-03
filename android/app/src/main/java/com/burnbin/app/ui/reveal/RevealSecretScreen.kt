@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -68,13 +69,14 @@ import com.burnbin.app.security.readClipboard
 import com.burnbin.app.security.writeBytesToUri
 import com.burnbin.app.theme.AccentDarkText
 import com.burnbin.app.theme.AccentPrimary
-import com.burnbin.app.theme.BgPrimary
+import com.burnbin.app.theme.BgInset
 import com.burnbin.app.theme.BgSurface
 import com.burnbin.app.theme.BgSurfaceElevated
 import com.burnbin.app.theme.BorderColor
 import com.burnbin.app.theme.DangerPrimary
 import com.burnbin.app.theme.DangerTextLight
 import com.burnbin.app.theme.SecretGreenText
+import com.burnbin.app.theme.TabularMonoTextStyle
 import com.burnbin.app.theme.TextMuted
 import com.burnbin.app.theme.TextPrimary
 import com.burnbin.app.theme.TextSecondary
@@ -82,6 +84,9 @@ import com.burnbin.app.theme.WarningPrimary
 import com.burnbin.app.theme.WarningTextLight
 import com.burnbin.app.ui.components.AlertBox
 import com.burnbin.app.ui.components.AlertType
+import com.burnbin.app.ui.components.BurnBinIcons
+import com.burnbin.app.ui.components.StatusPill
+import com.burnbin.app.ui.components.TrustFooter
 import com.burnbin.app.ui.components.burnBinTextFieldColors
 import com.burnbin.app.ui.main.BurnBinUiState
 import com.burnbin.app.ui.main.RevealUiState
@@ -147,7 +152,7 @@ fun RevealSecretScreen(
         .fillMaxSize()
         .verticalScroll(scrollState)
         .padding(horizontal = 16.dp, vertical = 6.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     Surface(
       color = BgSurface,
@@ -162,17 +167,15 @@ fun RevealSecretScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = "BurnBin Secret Link",
+            text = "Secret Link or ID",
             color = TextSecondary,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
           )
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-              text = "📷 Scan QR",
-              color = AccentPrimary,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(6.dp))
@@ -187,12 +190,23 @@ fun RevealSecretScreen(
                     qrScanLauncher.launch(opts)
                   }
                   .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-            Text(
-              text = "📋 Paste & Check",
-              color = AccentPrimary,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
+            ) {
+              Icon(
+                imageVector = BurnBinIcons.Camera,
+                contentDescription = null,
+                tint = SecretGreenText,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = "Scan QR",
+                color = SecretGreenText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(6.dp))
@@ -206,7 +220,20 @@ fun RevealSecretScreen(
                     }
                   }
                   .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+            ) {
+              Icon(
+                imageVector = BurnBinIcons.Paste,
+                contentDescription = null,
+                tint = SecretGreenText,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = "Paste & Check",
+                color = SecretGreenText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
           }
         }
 
@@ -229,7 +256,7 @@ fun RevealSecretScreen(
                 onClick = { onClearReveal(false) },
                 contentPadding = PaddingValues(horizontal = 8.dp),
               ) {
-                Text(text = "✕ Clear", color = TextMuted, fontSize = 12.sp)
+                Text(text = "Clear", color = TextMuted, fontSize = 12.sp)
               }
             }
           },
@@ -260,7 +287,7 @@ fun RevealSecretScreen(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
-            text = "🔍 Verify Secret Status (Without Burning)",
+            text = "Verify Status Without Burning",
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
           )
@@ -271,8 +298,8 @@ fun RevealSecretScreen(
     if (state.screenWipedBanner) {
       AlertBox(
         type = AlertType.INFO,
-        title = "Screen Cleared:",
-        message = "Decrypted secret was automatically wiped from memory for your privacy.",
+        title = "Wiped from Memory:",
+        message = "The decrypted secret was cleared from screen and device memory.",
       )
     }
 
@@ -288,8 +315,13 @@ fun RevealSecretScreen(
             modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
-            Text(text = "🔐", fontSize = 32.sp)
-            Spacer(modifier = Modifier.height(8.dp))
+            Icon(
+              imageVector = BurnBinIcons.Lock,
+              contentDescription = null,
+              tint = SecretGreenText,
+              modifier = Modifier.size(30.dp),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
               text = "Paste a BurnBin Link Above",
               color = TextPrimary,
@@ -298,7 +330,7 @@ fun RevealSecretScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text = "We will first verify the secret metadata without burning it, then let you reveal and decrypt it locally on your device.",
+              text = "Checks vault availability first without burning any views, then decrypts locally on your device.",
               color = TextSecondary,
               fontSize = 13.sp,
               textAlign = TextAlign.Center,
@@ -328,7 +360,7 @@ fun RevealSecretScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text = "Verifying status and encryption envelope.",
+              text = "Verifying availability and encryption envelope.",
               color = TextSecondary,
               fontSize = 14.sp,
             )
@@ -344,12 +376,20 @@ fun RevealSecretScreen(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-              text = "❌ Secret Not Found or Destroyed",
-              color = DangerPrimary,
-              fontSize = 19.sp,
-              fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(
+                imageVector = BurnBinIcons.AlertTriangle,
+                contentDescription = null,
+                tint = DangerTextLight,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                text = "Secret Unavailable",
+                color = DangerTextLight,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             AlertBox(type = AlertType.DANGER, title = null, message = revealState.message)
             Spacer(modifier = Modifier.height(12.dp))
@@ -375,7 +415,7 @@ fun RevealSecretScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = "✕ Clear Link", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(text = "Clear Link", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
               }
 
               OutlinedButton(
@@ -386,7 +426,7 @@ fun RevealSecretScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = "+ Create Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(text = "Share Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
               }
             }
           }
@@ -401,42 +441,54 @@ fun RevealSecretScreen(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-              text = "Confidential Secret Waiting",
-              color = TextPrimary,
-              fontSize = 21.sp,
-              fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(
+                imageVector = BurnBinIcons.Lock,
+                contentDescription = null,
+                tint = SecretGreenText,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                text = "Sealed Secret Waiting",
+                color = TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
               text =
                 if (revealState.meta.chunked) {
-                  "A multi-chunk encrypted secret (${revealState.meta.totalChunks} chunks) is waiting for you."
+                  "A multi-chunk encrypted secret (${revealState.meta.totalChunks} parts) is ready to decrypt locally."
                 } else {
-                  "A self-destructing secret has been delivered for you."
+                  "Decrypting happens inside this device only after you confirm below."
                 },
               color = TextSecondary,
-              fontSize = 14.sp,
+              fontSize = 13.sp,
             )
 
             val expiryLabel = TrackedSecretsStore.formatAbsoluteExpiry(revealState.meta.expiresAt)
             if (expiryLabel.isNotBlank()) {
               Spacer(modifier = Modifier.height(4.dp))
-              Text(text = "Expires $expiryLabel", color = TextMuted, fontSize = 12.sp)
+              Text(
+                text = "Expires $expiryLabel",
+                color = TextMuted,
+                style = TabularMonoTextStyle.copy(fontSize = 12.sp),
+              )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             val destructMsg =
               if (revealState.meta.viewsLeft == 1) {
-                "This is a single-use secret. It will be permanently burned from the server immediately when revealed."
+                "This is a single-use secret. Revealing immediately consumes and burns it from the server."
               } else {
                 "This secret has ${revealState.meta.viewsLeft} view(s) remaining before being permanently destroyed."
               }
 
             AlertBox(
               type = AlertType.WARNING,
-              title = "Self-Destruct Notice:",
+              title = "Burn Notice:",
               message = destructMsg,
             )
 
@@ -444,8 +496,8 @@ fun RevealSecretScreen(
               Spacer(modifier = Modifier.height(10.dp))
               AlertBox(
                 type = AlertType.WARNING,
-                title = "Legacy ?key= Link Detected:",
-                message = "The decryption key was transmitted in the URL query string and may appear in proxy or server access logs.",
+                title = "Legacy Query Key Link:",
+                message = "The decryption key was passed in the URL query string and may appear in server or proxy logs.",
               )
             }
 
@@ -453,8 +505,8 @@ fun RevealSecretScreen(
               Spacer(modifier = Modifier.height(14.dp))
               AlertBox(
                 type = AlertType.WARNING,
-                title = "🔑 Key Missing in Link:",
-                message = "The link opened without an encryption key (chat apps often cut links at #). Paste the 64-character hex key below to decrypt.",
+                title = "Decryption Key Needed:",
+                message = "The link opened without its hash fragment key. Paste the 64-character hex key below to decrypt.",
               )
               Spacer(modifier = Modifier.height(8.dp))
               Row(
@@ -463,14 +515,14 @@ fun RevealSecretScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = "Decryption Key (64 hex characters):",
+                  text = "256-Bit Hex Key",
                   color = TextSecondary,
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                  text = "📋 Paste Key",
-                  color = AccentPrimary,
+                  text = "Paste Key",
+                  color = SecretGreenText,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
                   modifier =
@@ -496,7 +548,7 @@ fun RevealSecretScreen(
                 onValueChange = onManualKeyChange,
                 placeholder = {
                   Text(
-                    text = "e.g. 8f4a1c0d... (64 hex characters)",
+                    text = "Paste 64-character hex key",
                     color = TextMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
@@ -524,14 +576,14 @@ fun RevealSecretScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = "2-Channel Key Share B:",
+                  text = "Second-Channel Key Share (Share B)",
                   color = TextSecondary,
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                  text = "📋 Paste Share B",
-                  color = AccentPrimary,
+                  text = "Paste Share B",
+                  color = SecretGreenText,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
                   modifier =
@@ -573,7 +625,7 @@ fun RevealSecretScreen(
             if (revealState.meta.requiresPassphrase) {
               Spacer(modifier = Modifier.height(14.dp))
               Text(
-                text = "Enter Secret Passphrase:",
+                text = "Secret Passphrase",
                 color = TextSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -591,7 +643,7 @@ fun RevealSecretScreen(
                   TextButton(onClick = onToggleShowDecryptPassphrase) {
                     Text(
                       text = if (state.showDecryptPassphrase) "Hide" else "Show",
-                      color = AccentPrimary,
+                      color = SecretGreenText,
                       fontSize = 12.sp,
                     )
                   }
@@ -604,7 +656,7 @@ fun RevealSecretScreen(
 
             if (!revealState.passphraseError.isNullOrBlank()) {
               Spacer(modifier = Modifier.height(10.dp))
-              AlertBox(type = AlertType.DANGER, title = "Error:", message = revealState.passphraseError)
+              AlertBox(type = AlertType.DANGER, title = null, message = revealState.passphraseError)
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -615,26 +667,32 @@ fun RevealSecretScreen(
               shape = RoundedCornerShape(10.dp),
               colors =
                 ButtonDefaults.buttonColors(
-                  containerColor = DangerPrimary,
-                  contentColor = Color.White,
+                  containerColor = AccentPrimary,
+                  contentColor = AccentDarkText,
                 ),
               contentPadding = PaddingValues(vertical = 14.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               if (revealState.isRevealing) {
                 CircularProgressIndicator(
-                  color = Color.White,
+                  color = AccentDarkText,
                   strokeWidth = 2.dp,
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(text = revealState.revealStatusLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp)
               } else {
+                Icon(
+                  imageVector = BurnBinIcons.Eye,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 val label =
                   when {
-                    revealState.cachedConsumed == null -> "👁️ Reveal Secret Now"
-                    revealState.meta.requiresPassphrase && !revealState.parsedLink.urlKey.isNullOrBlank() -> "👁️ Try Passphrase Again"
-                    else -> "👁️ Try Decrypting Again"
+                    revealState.cachedConsumed == null -> "Unlock & Reveal Secret"
+                    revealState.meta.requiresPassphrase && !revealState.parsedLink.urlKey.isNullOrBlank() -> "Try Passphrase Again"
+                    else -> "Try Decrypting Again"
                   }
                 Text(text = label, fontWeight = FontWeight.Bold, fontSize = 15.sp)
               }
@@ -656,38 +714,41 @@ fun RevealSecretScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(
-                text = "🔓 Decrypted Secret",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-              )
-
-              val stampColor = if (revealState.burned) DangerPrimary else WarningPrimary
-              val stampLabel = if (revealState.burned) "🔥 DESTROYED" else "👁️ ${revealState.viewsLeft} LEFT"
-              Box(
-                modifier =
-                  Modifier
-                    .border(1.5.dp, stampColor, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-              ) {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                  imageVector = BurnBinIcons.Unlock,
+                  contentDescription = null,
+                  tint = SecretGreenText,
+                  modifier = Modifier.size(20.dp),
+                )
                 Text(
-                  text = stampLabel,
-                  color = stampColor,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  letterSpacing = 0.8.sp,
+                  text = "Decrypted Secret",
+                  color = TextPrimary,
+                  fontSize = 20.sp,
+                  fontWeight = FontWeight.Bold,
                 )
               }
+
+              StatusPill(
+                text = if (revealState.burned) "Purged from Server" else "${revealState.viewsLeft} Views Left",
+                accentColor = if (revealState.burned) DangerTextLight else WarningTextLight,
+                containerColor = if (revealState.burned) DangerPrimary.copy(alpha = 0.14f) else WarningPrimary.copy(alpha = 0.14f),
+              )
             }
 
             if (state.autoWipeRemainingSeconds > 0) {
               Spacer(modifier = Modifier.height(6.dp))
               Text(
-                text = "⏱️ Auto-wiping screen in ${state.autoWipeRemainingSeconds}s",
+                text = "Auto-wiping screen in ${state.autoWipeRemainingSeconds}s",
                 color = WarningTextLight,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = TabularMonoTextStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+              )
+            } else if (state.isCurtainCovered && state.autoWipeScreenSeconds > 0) {
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = "Auto-wipe (${state.autoWipeScreenSeconds}s) starts on reveal",
+                color = TextMuted,
+                style = TabularMonoTextStyle.copy(fontSize = 12.sp),
               )
             }
 
@@ -713,9 +774,16 @@ fun RevealSecretScreen(
                 onClick = { onSetCurtainCovered(!state.isCurtainCovered) },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
               ) {
+                Icon(
+                  imageVector = if (state.isCurtainCovered) BurnBinIcons.Eye else BurnBinIcons.EyeOff,
+                  contentDescription = null,
+                  tint = SecretGreenText,
+                  modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                  text = if (state.isCurtainCovered) "👁️ Uncover Curtain" else "🙈 Cover Curtain",
-                  color = AccentPrimary,
+                  text = if (state.isCurtainCovered) "Unlock View" else "Hide View",
+                  color = SecretGreenText,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
@@ -742,10 +810,10 @@ fun RevealSecretScreen(
                 contentAlignment = Alignment.Center,
               ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                  Text(text = "🙈 Privacy Curtain Active", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                  Text(text = "Privacy Curtain Active", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                   Spacer(modifier = Modifier.height(4.dp))
                   Text(
-                    text = "Press and hold here to peek, or tap Uncover Curtain above.",
+                    text = "Press and hold here to peek, or tap Unlock View above.",
                     color = TextSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -754,12 +822,11 @@ fun RevealSecretScreen(
               }
               Spacer(modifier = Modifier.height(14.dp))
             } else {
-              // Structured template fields if present
               if (!revealState.fields.isNullOrEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                   revealState.fields.forEach { (fieldKey, fieldVal) ->
                     Surface(
-                      color = BgSurfaceElevated,
+                      color = BgInset,
                       shape = RoundedCornerShape(8.dp),
                       border = BorderStroke(1.dp, BorderColor),
                       modifier = Modifier.fillMaxWidth(),
@@ -782,7 +849,7 @@ fun RevealSecretScreen(
                           onClick = { onCopySecretClick(fieldVal) },
                           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
-                          Text(text = "📋 Copy", color = AccentPrimary, fontSize = 11.sp)
+                          Text(text = "Copy", color = SecretGreenText, fontSize = 11.sp)
                         }
                       }
                     }
@@ -791,7 +858,6 @@ fun RevealSecretScreen(
                 Spacer(modifier = Modifier.height(12.dp))
               }
 
-              // Wi-Fi scannable QR code
               if (revealState.kind == "wifi" && revealState.plaintext.startsWith("WIFI:")) {
                 val wifiQr by produceState<Bitmap?>(initialValue = null, key1 = revealState.plaintext) {
                   value = withContext(Dispatchers.Default) { generateQrBitmap(revealState.plaintext, 400) }
@@ -818,7 +884,7 @@ fun RevealSecretScreen(
                     modifier =
                       Modifier
                         .fillMaxWidth()
-                        .background(BgPrimary, RoundedCornerShape(10.dp))
+                        .background(BgInset, RoundedCornerShape(10.dp))
                         .border(1.dp, BorderColor, RoundedCornerShape(10.dp))
                         .padding(16.dp)
                   ) {
@@ -840,7 +906,7 @@ fun RevealSecretScreen(
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 revealState.attachments.forEach { attachment ->
                   Surface(
-                    color = BgSurfaceElevated,
+                    color = BgInset,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, BorderColor),
                     modifier = Modifier.fillMaxWidth(),
@@ -852,7 +918,7 @@ fun RevealSecretScreen(
                     ) {
                       Column(modifier = Modifier.weight(1f)) {
                         Text(
-                          text = "📎 ${attachment.name}",
+                          text = attachment.name,
                           color = TextPrimary,
                           fontSize = 14.sp,
                           fontWeight = FontWeight.SemiBold,
@@ -860,9 +926,9 @@ fun RevealSecretScreen(
                           overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                          text = "${attachment.mime} • ${formatByteSize(attachment.size)}",
+                          text = "${attachment.mime} | ${formatByteSize(attachment.size)}",
                           color = TextMuted,
-                          fontSize = 12.sp,
+                          style = TabularMonoTextStyle.copy(fontSize = 12.sp),
                         )
                       }
                       Spacer(modifier = Modifier.width(8.dp))
@@ -881,7 +947,13 @@ fun RevealSecretScreen(
                           ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                       ) {
-                        Text(text = "⬇ Save", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Icon(
+                          imageVector = BurnBinIcons.Download,
+                          contentDescription = null,
+                          modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = "Save", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                       }
                     }
                   }
@@ -902,8 +974,14 @@ fun RevealSecretScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.fillMaxWidth(),
               ) {
+                Icon(
+                  imageVector = if (state.copiedSecretFeedback) BurnBinIcons.Check else BurnBinIcons.Copy,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                  text = if (state.copiedSecretFeedback) "✓ Copied!" else "📋 Copy Secret",
+                  text = if (state.copiedSecretFeedback) "Copied" else "Copy Secret",
                   fontWeight = FontWeight.Bold,
                   fontSize = 14.sp,
                 )
@@ -926,18 +1004,18 @@ fun RevealSecretScreen(
                   Text(
                     text =
                       if (state.clipboardCountdownSeconds > 0) {
-                        "🔒 Auto-clearing clipboard in ${state.clipboardCountdownSeconds}s"
+                        "Auto-clearing clipboard in ${state.clipboardCountdownSeconds}s"
                       } else {
-                        "✓ Clipboard wiped"
+                        "Clipboard wiped"
                       },
-                    color = if (state.clipboardCountdownSeconds > 0) WarningTextLight else AccentPrimary,
-                    fontSize = 12.sp,
+                    color = if (state.clipboardCountdownSeconds > 0) WarningTextLight else SecretGreenText,
+                    style = TabularMonoTextStyle.copy(fontSize = 12.sp),
                     modifier = Modifier.weight(1f),
                   )
                   if (state.clipboardCountdownSeconds > 0) {
                     Text(
                       text = "Clear Now",
-                      color = AccentPrimary,
+                      color = SecretGreenText,
                       fontSize = 12.sp,
                       fontWeight = FontWeight.Bold,
                       modifier =
@@ -969,13 +1047,13 @@ fun RevealSecretScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = "🔓 Reveal Another", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(text = "Open Another", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
               }
 
               Button(
                 onClick = {
                   onClearReveal(true)
-                  Toast.makeText(context, "Secret cleared from screen", Toast.LENGTH_SHORT).show()
+                  Toast.makeText(context, "Secret wiped from screen", Toast.LENGTH_SHORT).show()
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors =
@@ -987,7 +1065,7 @@ fun RevealSecretScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.weight(1f),
               ) {
-                Text(text = "✕ Clear", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(text = "Wipe Screen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
               }
             }
 
@@ -1001,11 +1079,13 @@ fun RevealSecretScreen(
               contentPadding = PaddingValues(vertical = 12.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
-              Text(text = "+ Create a Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+              Text(text = "Share a Secret", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
           }
         }
       }
     }
+
+    TrustFooter()
   }
 }

@@ -252,6 +252,7 @@ class BurnBinViewModel @JvmOverloads constructor(
 
   private var clipboardTimerJob: Job? = null
   private var autoWipeTimerJob: Job? = null
+  private var hasStartedAutoWipeTimer: Boolean = false
   private var checkSecretJob: Job? = null
   private var checkDropJob: Job? = null
   private var lastHandledDeepLinkTrigger = -1L
@@ -1168,10 +1169,15 @@ class BurnBinViewModel @JvmOverloads constructor(
 
   fun setCurtainCovered(covered: Boolean) {
     _uiState.update { it.copy(isCurtainCovered = covered) }
+    if (!covered && _uiState.value.revealUiState is RevealUiState.Revealed && !hasStartedAutoWipeTimer) {
+      startAutoWipeScreenTimer()
+    }
   }
 
   fun clearRevealState(wipeActiveTimerClipboard: Boolean = false) {
     autoWipeTimerJob?.cancel()
+    autoWipeTimerJob = null
+    hasStartedAutoWipeTimer = false
     if (wipeActiveTimerClipboard && clipboardTracker.isActive()) {
       clearClipboardIfOwned(getApplication(), clipboardTracker)
       clipboardTimerJob?.cancel()
@@ -1452,12 +1458,14 @@ class BurnBinViewModel @JvmOverloads constructor(
             }
 
           val holdCurtain = _uiState.value.holdToRevealEnabled
+          hasStartedAutoWipeTimer = false
           _uiState.update {
             it.copy(
               decryptPassphrase = "",
               manualKeyInput = "",
               manualShareBInput = "",
               isCurtainCovered = holdCurtain,
+              autoWipeRemainingSeconds = 0,
               revealUiState = RevealUiState.Revealed(
                 plaintext = decoded.text,
                 attachment = decoded.attachment,
@@ -1469,7 +1477,9 @@ class BurnBinViewModel @JvmOverloads constructor(
               ),
             )
           }
-          startAutoWipeScreenTimer()
+          if (!holdCurtain) {
+            startAutoWipeScreenTimer()
+          }
         } catch (e: InvalidPassphraseException) {
           val nextAttempts = currentPre.failedPassphraseAttempts + 1
           if (nextAttempts >= MAX_PASSPHRASE_ATTEMPTS) {
@@ -1477,16 +1487,16 @@ class BurnBinViewModel @JvmOverloads constructor(
               it.copy(
                 decryptPassphrase = "",
                 revealUiState = RevealUiState.Error(
-                  "Too many incorrect passphrase attempts ($MAX_PASSPHRASE_ATTEMPTS). Encrypted payload has been wiped from device memory."
+                  "Maximum attempts reached ($MAX_PASSPHRASE_ATTEMPTS of $MAX_PASSPHRASE_ATTEMPTS). Encrypted payload has been permanently wiped from device memory."
                 ),
               )
             }
           } else {
-            val warningSuffix =
+            val errorText =
               if (nextAttempts == MAX_PASSPHRASE_ATTEMPTS - 1) {
-                " — 1 attempt left before local payload wipe!"
+                "Final attempt ($nextAttempts of $MAX_PASSPHRASE_ATTEMPTS) — one more wrong passphrase permanently wipes this secret from memory."
               } else {
-                ""
+                "Incorrect passphrase (attempt $nextAttempts of $MAX_PASSPHRASE_ATTEMPTS). Check spelling and try again."
               }
             _uiState.update {
               it.copy(
@@ -1494,7 +1504,7 @@ class BurnBinViewModel @JvmOverloads constructor(
                   cachedConsumed = payload,
                   isRevealing = false,
                   failedPassphraseAttempts = nextAttempts,
-                  passphraseError = "Incorrect passphrase (attempt $nextAttempts of $MAX_PASSPHRASE_ATTEMPTS$warningSuffix).",
+                  passphraseError = errorText,
                 )
               )
             }
@@ -1556,6 +1566,7 @@ class BurnBinViewModel @JvmOverloads constructor(
 
   private fun startAutoWipeScreenTimer() {
     autoWipeTimerJob?.cancel()
+    hasStartedAutoWipeTimer = true
     val wipeSec = _uiState.value.autoWipeScreenSeconds
     if (wipeSec <= 0) {
       _uiState.update { it.copy(autoWipeRemainingSeconds = 0) }
@@ -1811,6 +1822,11 @@ class BurnBinViewModel @JvmOverloads constructor(
       TrackedDropStore.save(prefs, updated)
       s.copy(trackedDrops = updated)
     }
+  }
+
+  fun clearAllTrackedDrops() {
+    TrackedDropStore.clearAll(prefs)
+    _uiState.update { it.copy(trackedDrops = emptyList(), dropErrorBanner = null) }
   }
 
   fun clearDropRevealed() {

@@ -28,7 +28,7 @@ sealed class ApiException(message: String, cause: Throwable? = null) : RuntimeEx
 data class HealthResponse(
   val status: String = "ok",
   val storage: String = "sqlite",
-  val version: String = "3.0.0",
+  val version: String = "3.1.0",
 )
 
 @Serializable
@@ -40,7 +40,7 @@ data class VaultFeatures(
 
 @Serializable
 data class VaultConfigResponse(
-  val version: String = "3.0.0",
+  val version: String = "3.1.0",
   val storage: String = "sqlite",
   @SerialName("max_payload_bytes") val maxPayloadBytes: Int = 2_097_152,
   @SerialName("max_ciphertext_chars") val maxCiphertextChars: Int = 2_000_000,

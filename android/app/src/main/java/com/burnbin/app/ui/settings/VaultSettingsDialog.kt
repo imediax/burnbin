@@ -102,7 +102,7 @@ fun VaultSettingsDialog(
     textContentColor = TextSecondary,
     title = {
       SecureDialogEffect(secure = secureToggle || secureScreenEnabled)
-      Text(text = "⚙️ BurnBin Vault Settings", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+      Text(text = "BurnBin Vault Settings", fontWeight = FontWeight.Bold, fontSize = 18.sp)
     },
     text = {
       Column(
@@ -160,7 +160,7 @@ fun VaultSettingsDialog(
             Text(
               text =
                 if (connectionTestState is ConnectionTestState.Testing) "Testing..."
-                else "🔌 Test Vault Connection",
+                else "Test Vault Connection",
               color = AccentPrimary,
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold,
@@ -173,15 +173,15 @@ fun VaultSettingsDialog(
             val h = connectionTestState.health
             val c = connectionTestState.config
             val limitInfo =
-              if (c != null) " • Max file: ${formatByteSize(c.maxAttachmentBytes)}" else ""
+              if (c != null) " | Max file: ${formatByteSize(c.maxAttachmentBytes)}" else ""
             Text(
-              text = "✓ Connected (${h.storage}, v${h.version}$limitInfo)",
+              text = "Connected (${h.storage}, v${h.version}$limitInfo)",
               color = InfoTextLight,
               fontSize = 12.sp,
             )
           }
           is ConnectionTestState.Error -> {
-            Text(text = "✕ ${connectionTestState.message}", color = DangerTextLight, fontSize = 12.sp)
+            Text(text = connectionTestState.message, color = DangerTextLight, fontSize = 12.sp)
           }
           else -> Unit
         }

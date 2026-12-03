@@ -38,6 +38,7 @@
     const dropSecretText = document.getElementById("drop-secret-text");
     const dropCharCount = document.getElementById("drop-char-count");
     const attachmentLimitLabel = document.getElementById("drop-attachment-limit-label");
+    const attachmentDropzone = document.getElementById("drop-attachment-dropzone");
     const attachmentInput = document.getElementById("drop-attachment-input");
     const attachmentInfo = document.getElementById("drop-attachment-info");
     const attachmentList = document.getElementById("drop-attachment-list");
@@ -53,6 +54,16 @@
     let maxAttachmentBytes = 1048576;
     let maxCiphertextChars = 2000000;
     let selectedFiles = [];
+
+    function createIconEl(symbolId) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "icon");
+      svg.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", `#${symbolId}`);
+      svg.appendChild(use);
+      return svg;
+    }
 
     function formatBytes(n) {
       return Shared && typeof Shared.formatBytes === "function"
@@ -93,11 +104,11 @@
     }
 
     if (!DROP_ID_REGEX.test(dropId)) {
-      showFatalError("Invalid Dead-Drop URL: missing or malformed drop identifier.");
+      showFatalError("Invalid request URL: missing or malformed identifier.");
       return;
     }
     if (!pubB64u || !writeToken) {
-      showFatalError("Incomplete Dead-Drop link: missing recipient public key or write token.");
+      showFatalError("Incomplete request link: missing the recipient encryption key or write token. Ask the sender for the complete URL.");
       return;
     }
 
@@ -114,18 +125,18 @@
 
       const metaResp = await fetch(`/api/drops/${encodeURIComponent(dropId)}/meta`);
       if (!metaResp.ok) {
-        showFatalError("This Dead-Drop request does not exist, has expired, or was revoked.");
+        showFatalError("This request link does not exist, has expired, or was revoked by the requester.");
         return;
       }
       const meta = await metaResp.json();
       if (meta.status !== "open") {
-        showFatalError("This Dead-Drop has already received a submission and cannot accept another.");
+        showFatalError("This request has already received an encrypted submission and is now sealed.");
         return;
       }
 
       const computedFp = await window.SecretCrypto.computePubFingerprint(pubB64u);
       if (!meta.pub_fingerprint || computedFp.toLowerCase() !== String(meta.pub_fingerprint).toLowerCase()) {
-        showFatalError("Security Warning: Public key fingerprint mismatch! This Dead-Drop link may have been tampered with.");
+        showFatalError("Key verification failed (SHA-256 fingerprint mismatch). Do not submit secrets through this link; ask the requester for a new one.");
         return;
       }
 
@@ -148,7 +159,7 @@
         submitHeading.focus();
       }
     } catch (err) {
-      showFatalError(`Could not verify Dead-Drop: ${err.message}`);
+      showFatalError(`Could not verify request link (check connection and try again): ${err.message}`);
       return;
     }
 
@@ -190,7 +201,7 @@
         return;
       }
       const total = selectedFiles.reduce((s, f) => s + f.size, 0);
-      attachmentInfo.textContent = `${selectedFiles.length} file(s) selected • Total: ${formatBytes(total)}`;
+      attachmentInfo.textContent = `${selectedFiles.length} file(s) selected (${formatBytes(total)})`;
       attachmentInfo.classList.remove("is-hidden");
       attachmentList.classList.remove("is-hidden");
       clearAttachmentBtn.classList.remove("is-hidden");
@@ -200,11 +211,13 @@
         row.className = "attachment-file-row";
         const info = document.createElement("span");
         info.className = "attachment-file-info";
-        info.textContent = `📎 ${file.name} (${formatBytes(file.size)})`;
+        info.appendChild(createIconEl("icon-paperclip"));
+        info.appendChild(document.createTextNode(`${file.name} (${formatBytes(file.size)})`));
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn-mini btn-danger-mini";
-        btn.textContent = "✕ Remove";
+        btn.appendChild(createIconEl("icon-x"));
+        btn.appendChild(document.createTextNode("Remove"));
         btn.addEventListener("click", () => {
           selectedFiles.splice(idx, 1);
           renderAttachmentList();
@@ -221,26 +234,56 @@
       renderAttachmentList();
     }
 
+    function handleIncomingFiles(incomingList) {
+      clearFormError();
+      const incoming = Array.from(incomingList || []);
+      if (incoming.length === 0) return;
+      const merged = [...selectedFiles];
+      for (const f of incoming) {
+        if (!merged.some((m) => m.name === f.name && m.size === f.size && m.lastModified === f.lastModified)) {
+          merged.push(f);
+        }
+      }
+      const totalSize = merged.reduce((s, f) => s + f.size, 0);
+      if (totalSize > maxAttachmentBytes) {
+        showFormError(`Attachments total ${formatBytes(totalSize)}, which exceeds the ${formatBytes(maxAttachmentBytes)} single-request limit.`);
+        if (attachmentInput) attachmentInput.value = "";
+        return;
+      }
+      selectedFiles = merged;
+      if (attachmentInput) attachmentInput.value = "";
+      renderAttachmentList();
+    }
+
     if (attachmentInput) {
       attachmentInput.addEventListener("change", () => {
-        clearFormError();
-        const incoming = Array.from(attachmentInput.files || []);
-        if (incoming.length === 0) return;
-        const merged = [...selectedFiles];
-        for (const f of incoming) {
-          if (!merged.some((m) => m.name === f.name && m.size === f.size && m.lastModified === f.lastModified)) {
-            merged.push(f);
-          }
+        handleIncomingFiles(attachmentInput.files);
+      });
+    }
+
+    if (attachmentDropzone) {
+      let dragDepth = 0;
+      attachmentDropzone.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragDepth += 1;
+        attachmentDropzone.classList.add("is-drag-active");
+      });
+      attachmentDropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+      });
+      attachmentDropzone.addEventListener("dragleave", () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          attachmentDropzone.classList.remove("is-drag-active");
         }
-        const totalSize = merged.reduce((s, f) => s + f.size, 0);
-        if (totalSize > maxAttachmentBytes) {
-          showFormError(`Total attachments (${formatBytes(totalSize)}) exceed the ${formatBytes(maxAttachmentBytes)} Dead-Drop limit.`);
-          attachmentInput.value = "";
-          return;
+      });
+      attachmentDropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        attachmentDropzone.classList.remove("is-drag-active");
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleIncomingFiles(e.dataTransfer.files);
         }
-        selectedFiles = merged;
-        attachmentInput.value = "";
-        renderAttachmentList();
       });
     }
 
@@ -333,7 +376,7 @@
             submitBtn.disabled = false;
             submitBtn.setAttribute("aria-busy", "false");
           }
-          if (submitBtnText) submitBtnText.textContent = "🔒 Encrypt & Drop Secret";
+          if (submitBtnText) submitBtnText.textContent = "Encrypt & Deliver Secret";
         }
       });
     }
