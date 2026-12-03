@@ -25,29 +25,26 @@ class MainScreenTest {
     composeTestRule.onNodeWithText("Share").assertExists()
     composeTestRule.onNodeWithText("Open").assertExists()
     composeTestRule.onNodeWithText("Request").assertExists()
-    composeTestRule.onNodeWithContentDescription("Activity").assertExists()
+    composeTestRule.onNodeWithContentDescription("Activity").assertDoesNotExist()
 
     composeTestRule.onNodeWithContentDescription("Open Secret Tab").performClick()
     composeTestRule.onNodeWithText("Paste a BurnBin Link Above").assertExists()
 
     composeTestRule.onNodeWithContentDescription("Request Secret Tab").performClick()
     composeTestRule.onNodeWithText("Request a Secret").assertExists()
+    composeTestRule.onNodeWithText("Pending Incoming Requests").assertExists()
 
     composeTestRule.onNodeWithContentDescription("Share Secret Tab").performClick()
     composeTestRule.onNodeWithText("Share a Self-Destructing Secret").assertExists()
   }
 
   @Test
-  fun settingsDialogAndActivitySheet_openAndClose() {
+  fun settingsDialog_opensAndCloses() {
     composeTestRule.onNodeWithContentDescription("Vault Settings").performClick()
     composeTestRule.onNodeWithText("BurnBin Vault Settings").assertExists()
     composeTestRule.onNodeWithText("Test Vault Connection").assertExists()
     composeTestRule.onNodeWithText("Biometric / PIN to Open App").assertExists()
+    composeTestRule.onNodeWithText("Don't Track Sent Secrets").assertDoesNotExist()
     composeTestRule.onNodeWithText("Cancel").performClick()
-
-    composeTestRule.onNodeWithContentDescription("Activity").performClick()
-    composeTestRule.onNodeWithText("Sent (0)").assertExists()
-    composeTestRule.onNodeWithText("Requests (0)").assertExists()
-    composeTestRule.onNodeWithText("Close").performClick()
   }
 }

@@ -23,8 +23,6 @@ import com.burnbin.app.data.HealthResponse
 import com.burnbin.app.data.SecretMetaResponse
 import com.burnbin.app.data.TrackedDropItem
 import com.burnbin.app.data.TrackedDropStore
-import com.burnbin.app.data.TrackedSecretItem
-import com.burnbin.app.data.TrackedSecretsStore
 import com.burnbin.app.data.VaultConfigResponse
 import com.burnbin.app.security.AppLockController
 import com.burnbin.app.security.ClipboardOwnershipTracker
@@ -133,7 +131,6 @@ data class BurnBinUiState(
   val appLockPromptTrigger: Long = 0L,
   val appLockError: String? = null,
   val biometricRevealEnabled: Boolean = false,
-  val trackingDisabled: Boolean = false,
   val autoWipeScreenSeconds: Int = 60,
   val holdToRevealEnabled: Boolean = false,
   val activeTab: BurnBinTab = BurnBinTab.CREATE,
@@ -156,8 +153,6 @@ data class BurnBinUiState(
   val passphrase: String = "",
   val showPassphraseText: Boolean = false,
   val useSplitSecret: Boolean = false,
-  val requestBurnReceipt: Boolean = false,
-  val localLabel: String = "",
   val selectedAttachments: List<DecodedAttachment> = emptyList(),
   val isSubmitting: Boolean = false,
   val submitStatusLabel: String = "",
@@ -170,8 +165,6 @@ data class BurnBinUiState(
   val lastUsedPassphrase: Boolean = false,
   val copyLinkFeedback: Boolean = false,
   val copyShareBFeedback: Boolean = false,
-  val trackedSecrets: List<TrackedSecretItem> = emptyList(),
-  val trackerError: String? = null,
   // Reveal state
   val revealLinkInput: String = "",
   val revealUiState: RevealUiState = RevealUiState.Idle,
@@ -241,10 +234,8 @@ class BurnBinViewModel @JvmOverloads constructor(
       appLockPromptTrigger = initialAppLockSnapshot.promptTrigger,
       appLockError = initialAppLockSnapshot.errorMessage,
       biometricRevealEnabled = prefs.getBoolean("biometric_reveal", false),
-      trackingDisabled = TrackedSecretsStore.isTrackingDisabled(prefs),
       autoWipeScreenSeconds = prefs.getInt("auto_wipe_seconds", 60),
       holdToRevealEnabled = prefs.getBoolean("hold_to_reveal", false),
-      trackedSecrets = TrackedSecretsStore.load(prefs),
       trackedDrops = TrackedDropStore.load(prefs),
     )
   )
@@ -261,6 +252,7 @@ class BurnBinViewModel @JvmOverloads constructor(
   private var isSavingAttachment = false
 
   init {
+    TrackedDropStore.purgeLegacySentSecrets(prefs)
     refreshVaultConfig()
   }
 
@@ -418,7 +410,6 @@ class BurnBinViewModel @JvmOverloads constructor(
     autoClearClipboard: Boolean,
     appLock: Boolean,
     biometricReveal: Boolean,
-    disableTracking: Boolean,
     autoWipeSeconds: Int,
     holdToReveal: Boolean,
   ): Result<Unit> {
@@ -430,7 +421,6 @@ class BurnBinViewModel @JvmOverloads constructor(
     val cleaned = validated.getOrElse { return Result.failure(it) }
     val effectiveAppLock = appLock && canAuthenticateDeviceOrBiometric(getApplication())
     val lockSnap = appLockController.setEnabled(effectiveAppLock)
-    TrackedSecretsStore.setTrackingDisabled(prefs, disableTracking)
     prefs.edit()
       .putString("server_url", cleaned)
       .putBoolean("secure_screen", secureScreen)
@@ -450,7 +440,6 @@ class BurnBinViewModel @JvmOverloads constructor(
         appLockPromptTrigger = lockSnap.promptTrigger,
         appLockError = lockSnap.errorMessage,
         biometricRevealEnabled = biometricReveal,
-        trackingDisabled = disableTracking,
         autoWipeScreenSeconds = autoWipeSeconds,
         holdToRevealEnabled = holdToReveal,
         connectionTestState = ConnectionTestState.Idle,
@@ -596,16 +585,6 @@ class BurnBinViewModel @JvmOverloads constructor(
     _uiState.update { it.copy(useSplitSecret = enabled) }
   }
 
-  fun toggleBurnReceipt(enabled: Boolean) {
-    _uiState.update { it.copy(requestBurnReceipt = enabled) }
-  }
-
-  fun updateLocalLabel(label: String) {
-    if (label.length <= 80) {
-      _uiState.update { it.copy(localLabel = label) }
-    }
-  }
-
   fun attachFilesFromUris(uris: List<Uri>) {
     if (uris.isEmpty()) return
     val appCtx = getApplication<Application>()
@@ -671,8 +650,6 @@ class BurnBinViewModel @JvmOverloads constructor(
         usePassphrase = false,
         showPassphraseText = false,
         useSplitSecret = false,
-        requestBurnReceipt = false,
-        localLabel = "",
         selectedAttachments = emptyList(),
         generatedShareUrl = null,
         generatedSecretId = null,
@@ -784,9 +761,6 @@ class BurnBinViewModel @JvmOverloads constructor(
 
         var createdId: String
         var expiresAtSec: Long
-        var maxViewsResult: Int
-        var deleteToken: String
-        var statusToken: String
         var rawUrlKey: String
 
         if (!needsChunking) {
@@ -803,7 +777,7 @@ class BurnBinViewModel @JvmOverloads constructor(
               salt = encrypted.salt,
               maxViews = s.selectedMaxViews,
               ttlSeconds = s.selectedTtlSeconds,
-              receipt = s.requestBurnReceipt,
+              receipt = false,
             ).getOrElse { err ->
               _uiState.update { it.copy(createErrorBanner = err.message ?: "Failed to save secret to vault.") }
               return@launch
@@ -812,9 +786,6 @@ class BurnBinViewModel @JvmOverloads constructor(
           expiresAtSec =
             if (created.expiresAt > 0L) created.expiresAt
             else (System.currentTimeMillis() / 1000L) + s.selectedTtlSeconds
-          maxViewsResult = created.maxViews
-          deleteToken = created.deleteToken ?: ""
-          statusToken = created.statusToken ?: ""
           rawUrlKey = encrypted.urlKey
         } else {
           // Chunked upload flow
@@ -856,7 +827,7 @@ class BurnBinViewModel @JvmOverloads constructor(
                 maxViews = s.selectedMaxViews,
                 ttlSeconds = s.selectedTtlSeconds,
                 totalChunks = chunkSlices.size,
-                receipt = s.requestBurnReceipt,
+                receipt = false,
               ).getOrElse { err ->
                 _uiState.update { it.copy(createErrorBanner = err.message ?: "Failed to initialize chunked secret.") }
                 return@launch
@@ -893,9 +864,6 @@ class BurnBinViewModel @JvmOverloads constructor(
             expiresAtSec =
               if (fin.expiresAt > 0L) fin.expiresAt
               else (System.currentTimeMillis() / 1000L) + s.selectedTtlSeconds
-            maxViewsResult = fin.maxViews
-            deleteToken = initRes.deleteToken ?: ""
-            statusToken = initRes.statusToken ?: ""
             rawUrlKey = encryptedManifest.urlKey
           } finally {
             chunkKeyBytes.fill(0)
@@ -913,28 +881,6 @@ class BurnBinViewModel @JvmOverloads constructor(
           }
         val splitSuffix = if (formattedShareB != null) "&split=1" else ""
         val shareUrl = "$cleanServer/secret/$createdId#key=$linkKey$splitSuffix"
-
-        val trackedEntry =
-          TrackedSecretItem(
-            id = createdId,
-            baseUrl = cleanServer,
-            label = s.localLabel.trim(),
-            createdAtMs = System.currentTimeMillis(),
-            expiresAtMs = expiresAtSec * 1000L,
-            maxViews = maxViewsResult,
-            viewsLeft = maxViewsResult,
-            deleteToken = deleteToken,
-            statusToken = statusToken,
-            receiptOutcome = if (statusToken.isNotEmpty()) "active" else null,
-            hasAttachment = attachmentsToSend.isNotEmpty(),
-            status = "active",
-          )
-
-        var nextTracked = _uiState.value.trackedSecrets
-        if (!s.trackingDisabled) {
-          nextTracked = listOf(trackedEntry) + nextTracked.filterNot { it.id == createdId }
-          TrackedSecretsStore.save(prefs, nextTracked)
-        }
 
         // Immediately clear plaintext secret inputs & passphrase on creation success
         _uiState.update {
@@ -958,7 +904,6 @@ class BurnBinViewModel @JvmOverloads constructor(
             lastUsedPassphrase = normalizedPass != null,
             copyLinkFeedback = false,
             copyShareBFeedback = false,
-            trackedSecrets = nextTracked,
           )
         }
       } catch (e: Exception) {
@@ -967,129 +912,6 @@ class BurnBinViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(isSubmitting = false, submitStatusLabel = "") }
       }
     }
-  }
-
-  // Sent secrets tracker actions
-  fun checkTrackedSecretStatus(item: TrackedSecretItem) {
-    _uiState.update { it.copy(trackerError = null) }
-    viewModelScope.launch {
-      if (item.statusToken.isNotBlank()) {
-        val receiptRes = BurnBinApiClient.getSecretReceipt(item.baseUrl, item.id, item.statusToken)
-        val receipt = receiptRes.getOrNull()
-        if (receipt != null) {
-          _uiState.update { s ->
-            val updatedList =
-              s.trackedSecrets.map { current ->
-                if (current.id != item.id) current
-                else {
-                  val terminal = receipt.outcome in setOf("consumed", "revoked", "expired")
-                  current.copy(
-                    status = if (receipt.outcome == "consumed") "burned" else receipt.outcome,
-                    receiptOutcome = receipt.outcome,
-                    finalizedAtSec = receipt.finalizedAt,
-                    viewsLeft = receipt.viewsLeft ?: if (terminal) 0 else current.viewsLeft,
-                    expiresAtMs = receipt.expiresAt?.let { it * 1000L } ?: current.expiresAtMs,
-                    deleteToken = if (terminal) "" else current.deleteToken,
-                  )
-                }
-              }
-            TrackedSecretsStore.save(prefs, updatedList)
-            s.copy(trackedSecrets = updatedList)
-          }
-          return@launch
-        }
-      }
-
-      val metaRes = BurnBinApiClient.getSecretMeta(item.baseUrl, item.id)
-      metaRes
-        .onSuccess { meta ->
-          _uiState.update { s ->
-            val updatedList =
-              s.trackedSecrets.map { current ->
-                if (current.id == item.id) {
-                  current.copy(
-                    status = "active",
-                    viewsLeft = meta.viewsLeft,
-                    expiresAtMs = if (meta.expiresAt > 0L) meta.expiresAt * 1000L else current.expiresAtMs,
-                  )
-                } else {
-                  current
-                }
-              }
-            TrackedSecretsStore.save(prefs, updatedList)
-            s.copy(trackedSecrets = updatedList)
-          }
-        }
-        .onFailure { err ->
-          if (err is ApiException.NotFound) {
-            _uiState.update { s ->
-              val updatedList =
-                s.trackedSecrets.map { current ->
-                  if (current.id == item.id) {
-                    current.copy(status = "burned", viewsLeft = 0, deleteToken = "")
-                  } else {
-                    current
-                  }
-                }
-              TrackedSecretsStore.save(prefs, updatedList)
-              s.copy(trackedSecrets = updatedList)
-            }
-          } else {
-            _uiState.update {
-              it.copy(trackerError = err.message ?: "Could not check secret status (check network).")
-            }
-          }
-        }
-    }
-  }
-
-  fun revokeTrackedSecret(item: TrackedSecretItem) {
-    _uiState.update { it.copy(trackerError = null) }
-    viewModelScope.launch {
-      val revokeRes =
-        BurnBinApiClient.revokeSecret(
-          baseUrl = item.baseUrl,
-          secretId = item.id,
-          deleteToken = item.deleteToken,
-        )
-      revokeRes
-        .onSuccess {
-          _uiState.update { s ->
-            val updatedList =
-              s.trackedSecrets.map { current ->
-                if (current.id == item.id) {
-                  current.copy(
-                    status = "burned",
-                    receiptOutcome = if (current.statusToken.isNotBlank()) "revoked" else current.receiptOutcome,
-                    viewsLeft = 0,
-                    deleteToken = "",
-                  )
-                } else {
-                  current
-                }
-              }
-            TrackedSecretsStore.save(prefs, updatedList)
-            s.copy(trackedSecrets = updatedList)
-          }
-          Toast.makeText(getApplication(), "Secret burned on server", Toast.LENGTH_SHORT).show()
-        }
-        .onFailure { err ->
-          _uiState.update { it.copy(trackerError = err.message ?: "Failed to burn secret.") }
-        }
-    }
-  }
-
-  fun dismissTrackedSecret(id: String) {
-    _uiState.update { s ->
-      val updatedList = s.trackedSecrets.filterNot { it.id == id }
-      TrackedSecretsStore.save(prefs, updatedList)
-      s.copy(trackedSecrets = updatedList)
-    }
-  }
-
-  fun clearAllTrackedSecrets() {
-    TrackedSecretsStore.clearAll(prefs)
-    _uiState.update { it.copy(trackedSecrets = emptyList(), trackerError = null) }
   }
 
   // Reveal actions

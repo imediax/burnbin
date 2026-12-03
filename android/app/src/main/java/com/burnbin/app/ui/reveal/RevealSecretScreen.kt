@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnbin.app.crypto.DecodedAttachment
 import com.burnbin.app.crypto.SecretCrypto
-import com.burnbin.app.data.TrackedSecretsStore
+import com.burnbin.app.data.TrackedDropStore
 import com.burnbin.app.security.formatByteSize
 import com.burnbin.app.security.generateQrBitmap
 import com.burnbin.app.security.readClipboard
@@ -467,7 +467,7 @@ fun RevealSecretScreen(
               fontSize = 13.sp,
             )
 
-            val expiryLabel = TrackedSecretsStore.formatAbsoluteExpiry(revealState.meta.expiresAt)
+            val expiryLabel = TrackedDropStore.formatAbsoluteExpiry(revealState.meta.expiresAt)
             if (expiryLabel.isNotBlank()) {
               Spacer(modifier = Modifier.height(4.dp))
               Text(

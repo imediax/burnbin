@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.text.DateFormat
 import java.util.Base64
 import java.util.Date
@@ -15,23 +14,6 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-
-@Serializable
-data class TrackedSecretItem(
-  val id: String,
-  val baseUrl: String,
-  val label: String = "",
-  val createdAtMs: Long,
-  val expiresAtMs: Long,
-  val maxViews: Int,
-  val viewsLeft: Int,
-  val deleteToken: String = "",
-  val statusToken: String = "",
-  val receiptOutcome: String? = null,
-  val finalizedAtSec: Long? = null,
-  val hasAttachment: Boolean = false,
-  val status: String = "active",
-)
 
 @Serializable
 data class TrackedDropItem(
@@ -119,81 +101,20 @@ internal object KeystorePrefsCipher {
   }
 }
 
-object TrackedSecretsStore {
-  private const val SENT_SECRETS_PREF_KEY = "burnbin_sent_secrets"
-  private const val TRACKING_DISABLED_PREF_KEY = "burnbin_disable_tracking"
+object TrackedDropStore {
+  private const val LEGACY_SENT_SECRETS_PREF_KEY = "burnbin_sent_secrets"
+  private const val LEGACY_TRACKING_DISABLED_PREF_KEY = "burnbin_disable_tracking"
+  private const val TRACKED_DROPS_PREF_KEY = "burnbin_tracked_drops"
   private const val MAX_ITEMS = 25
   private const val RETENTION_AFTER_EXPIRY_MS = 7L * 24 * 60 * 60 * 1000
   private val json = Json { ignoreUnknownKeys = true }
 
-  fun isTrackingDisabled(prefs: SharedPreferences): Boolean =
-    prefs.getBoolean(TRACKING_DISABLED_PREF_KEY, false)
-
-  fun setTrackingDisabled(prefs: SharedPreferences, disabled: Boolean) {
-    prefs.edit().putBoolean(TRACKING_DISABLED_PREF_KEY, disabled).apply()
-  }
-
-  fun load(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): List<TrackedSecretItem> {
-    val rawStored = prefs.getString(SENT_SECRETS_PREF_KEY, null) ?: return emptyList()
-    val rawJson = KeystorePrefsCipher.decryptFromPrefs(rawStored) ?: return emptyList()
-    return try {
-      val parsed = json.decodeFromString<List<TrackedSecretItem>>(rawJson)
-      val cutoff = nowMs - RETENTION_AFTER_EXPIRY_MS
-      val pruned = sanitizeItems(parsed.filter { it.expiresAtMs > cutoff }, nowMs).take(MAX_ITEMS)
-      val needsRewrite =
-        pruned.size != parsed.size ||
-          pruned != parsed ||
-          (!rawStored.startsWith("KS1:") && !rawStored.startsWith("PLAIN:"))
-      if (needsRewrite) {
-        save(prefs, pruned, nowMs)
-      }
-      pruned
-    } catch (_: Exception) {
-      emptyList()
-    }
-  }
-
-  fun save(
-    prefs: SharedPreferences,
-    items: List<TrackedSecretItem>,
-    nowMs: Long = System.currentTimeMillis(),
-  ) {
-    val cutoff = nowMs - RETENTION_AFTER_EXPIRY_MS
-    val sanitized = sanitizeItems(items.filter { it.expiresAtMs > cutoff }, nowMs).take(MAX_ITEMS)
-    val encoded = json.encodeToString(sanitized)
-    val encrypted = KeystorePrefsCipher.encryptForPrefs(encoded)
-    prefs.edit().putString(SENT_SECRETS_PREF_KEY, encrypted).apply()
-  }
-
-  fun clearAll(prefs: SharedPreferences) {
-    prefs.edit().remove(SENT_SECRETS_PREF_KEY).apply()
-  }
-
-  private fun sanitizeItems(items: List<TrackedSecretItem>, nowMs: Long): List<TrackedSecretItem> {
-    return items.map { item ->
-      val isTerminal =
-        item.status == "burned" ||
-          item.status == "revoked" ||
-          item.receiptOutcome == "consumed" ||
-          item.receiptOutcome == "revoked" ||
-          item.receiptOutcome == "expired" ||
-          nowMs >= item.expiresAtMs
-      if (isTerminal && item.deleteToken.isNotEmpty()) {
-        item.copy(deleteToken = "")
-      } else {
-        item
-      }
-    }
-  }
-
-  fun formatExpiryCountdown(expiresAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-    val diffSec = (expiresAtMs - nowMs) / 1000L
-    return when {
-      diffSec <= 0L -> "Expired"
-      diffSec < 60L -> "${diffSec}s left"
-      diffSec < 3600L -> "${(diffSec + 59) / 60}m left"
-      diffSec < 86400L -> "${(diffSec + 3599) / 3600}h left"
-      else -> "${(diffSec + 86399) / 86400}d left"
+  fun purgeLegacySentSecrets(prefs: SharedPreferences) {
+    if (prefs.contains(LEGACY_SENT_SECRETS_PREF_KEY) || prefs.contains(LEGACY_TRACKING_DISABLED_PREF_KEY)) {
+      prefs.edit()
+        .remove(LEGACY_SENT_SECRETS_PREF_KEY)
+        .remove(LEGACY_TRACKING_DISABLED_PREF_KEY)
+        .apply()
     }
   }
 
@@ -206,13 +127,6 @@ object TrackedSecretsStore {
       ""
     }
   }
-}
-
-object TrackedDropStore {
-  private const val TRACKED_DROPS_PREF_KEY = "burnbin_tracked_drops"
-  private const val MAX_ITEMS = 25
-  private const val RETENTION_AFTER_EXPIRY_MS = 7L * 24 * 60 * 60 * 1000
-  private val json = Json { ignoreUnknownKeys = true }
 
   fun load(prefs: SharedPreferences, nowMs: Long = System.currentTimeMillis()): List<TrackedDropItem> {
     val rawStored = prefs.getString(TRACKED_DROPS_PREF_KEY, null) ?: return emptyList()

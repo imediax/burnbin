@@ -45,52 +45,6 @@ private class InMemorySharedPreferences : SharedPreferences {
 class TrackedSecretsStoreTest {
 
   @Test
-  fun saveAndLoad_capsAt25_prunesExpiredAndStripsDeleteTokenOnTerminal() {
-    val prefs = InMemorySharedPreferences()
-    val now = 1_700_000_000_000L
-    val oldExpired = now - 8L * 24 * 60 * 60 * 1000
-    val items =
-      listOf(
-        TrackedSecretItem("expiredOld", "https://burnbin.cloud.run", "old", now, oldExpired, 1, 1, "del-old"),
-        TrackedSecretItem("burnedOne", "https://burnbin.cloud.run", "burned", now, now + 60_000L, 1, 0, "del-burned", status = "burned"),
-      ) + (1..30).map { i ->
-        TrackedSecretItem("id_$i", "https://burnbin.cloud.run", "lbl $i", now, now + 3_600_000L, 1, 1, "del-$i", statusToken = "st-$i")
-      }
-
-    TrackedSecretsStore.save(prefs, items, nowMs = now)
-    val loaded = TrackedSecretsStore.load(prefs, nowMs = now)
-
-    assertEquals(25, loaded.size)
-    assertFalse(loaded.any { it.id == "expiredOld" })
-    val burned = loaded.first { it.id == "burnedOne" }
-    assertEquals("", burned.deleteToken)
-    val active = loaded.first { it.id == "id_1" }
-    assertEquals("del-1", active.deleteToken)
-    assertEquals("st-1", active.statusToken)
-  }
-
-  @Test
-  fun load_handlesCorruptJson_andClearAll_andTrackingDisabled() {
-    val prefs = InMemorySharedPreferences()
-    prefs.edit().putString("burnbin_sent_secrets", "PLAIN:{corrupt-json").apply()
-    assertEquals(emptyList<TrackedSecretItem>(), TrackedSecretsStore.load(prefs))
-
-    assertFalse(TrackedSecretsStore.isTrackingDisabled(prefs))
-    TrackedSecretsStore.setTrackingDisabled(prefs, true)
-    assertTrue(TrackedSecretsStore.isTrackingDisabled(prefs))
-
-    val now = 1_700_000_000_000L
-    TrackedSecretsStore.save(
-      prefs,
-      listOf(TrackedSecretItem("a1", "https://burnbin.cloud.run", "", now, now + 60_000L, 1, 1)),
-      nowMs = now,
-    )
-    assertEquals(1, TrackedSecretsStore.load(prefs, nowMs = now).size)
-    TrackedSecretsStore.clearAll(prefs)
-    assertEquals(0, TrackedSecretsStore.load(prefs, nowMs = now).size)
-  }
-
-  @Test
   fun trackedDropStore_stripsPrivateKeyAndTokensWhenTerminal() {
     val prefs = InMemorySharedPreferences()
     val now = 1_700_000_000_000L
@@ -105,5 +59,33 @@ class TrackedSecretsStoreTest {
     assertEquals("", loaded[1].privateKeyPkcs8B64u)
     assertEquals("", loaded[1].readToken)
     assertEquals("", loaded[1].writeToken)
+  }
+
+  @Test
+  fun trackedDropStore_handlesCorruptJson_clearAll_andPurgesLegacySentPrefs() {
+    val prefs = InMemorySharedPreferences()
+    prefs.edit()
+      .putString("burnbin_sent_secrets", "PLAIN:[{\"id\":\"old\"}]")
+      .putBoolean("burnbin_disable_tracking", true)
+      .putString("burnbin_tracked_drops", "PLAIN:{corrupt-json")
+      .apply()
+
+    assertEquals(emptyList<TrackedDropItem>(), TrackedDropStore.load(prefs))
+
+    TrackedDropStore.purgeLegacySentSecrets(prefs)
+    assertFalse(prefs.contains("burnbin_sent_secrets"))
+    assertFalse(prefs.contains("burnbin_disable_tracking"))
+
+    val now = 1_700_000_000_000L
+    TrackedDropStore.save(
+      prefs,
+      listOf(TrackedDropItem("d1", "https://burnbin.cloud.run", "req", "pub", "priv", "fp", "rt", "wt", now, now + 60_000L)),
+      nowMs = now,
+    )
+    assertEquals(1, TrackedDropStore.load(prefs, nowMs = now).size)
+    TrackedDropStore.clearAll(prefs)
+    assertEquals(0, TrackedDropStore.load(prefs, nowMs = now).size)
+    assertTrue(TrackedDropStore.formatAbsoluteExpiry(now / 1000L).isNotBlank())
+    assertEquals("", TrackedDropStore.formatAbsoluteExpiry(0L))
   }
 }

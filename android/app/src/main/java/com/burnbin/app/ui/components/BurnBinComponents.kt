@@ -94,9 +94,7 @@ fun SecureDialogEffect(secure: Boolean) {
 
 @Composable
 fun BurnBinHeader(
-  activityCount: Int = 0,
   onLogoClick: () -> Unit,
-  onActivityClick: () -> Unit = {},
   onSettingsClick: () -> Unit,
 ) {
   Column(
@@ -147,46 +145,6 @@ fun BurnBinHeader(
       }
 
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(
-          onClick = onActivityClick,
-          color = BgSurfaceElevated,
-          shape = RoundedCornerShape(8.dp),
-          border = BorderStroke(1.dp, BorderColor),
-          modifier = Modifier.semantics { contentDescription = "Activity" },
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Icon(
-              imageVector = BurnBinIcons.Activity,
-              contentDescription = null,
-              tint = TextSecondary,
-              modifier = Modifier.size(15.dp),
-            )
-            Text(
-              text = "Activity",
-              color = TextPrimary,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Box(
-              modifier =
-                Modifier
-                  .background(BgInset, CircleShape)
-                  .border(1.dp, BorderColor, CircleShape)
-                  .padding(horizontal = 6.dp, vertical = 1.dp),
-            ) {
-              Text(
-                text = activityCount.toString(),
-                color = if (activityCount > 0) SecretGreenText else TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-          }
-        }
 
         Surface(
           onClick = onSettingsClick,

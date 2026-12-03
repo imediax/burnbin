@@ -67,7 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.burnbin.app.crypto.SecretCrypto
-import com.burnbin.app.data.TrackedSecretsStore
+import com.burnbin.app.data.TrackedDropStore
 import com.burnbin.app.security.formatByteSize
 import com.burnbin.app.security.generateQrBitmap
 import com.burnbin.app.security.readClipboard
@@ -122,8 +122,6 @@ fun CreateSecretScreen(
   onToggleShowPassphrase: () -> Unit,
   onGeneratePassphrase: () -> Unit,
   onToggleSplitSecret: (Boolean) -> Unit,
-  onToggleBurnReceipt: (Boolean) -> Unit,
-  onLocalLabelChange: (String) -> Unit,
   onSubmitSecret: () -> Unit,
   onCopyGeneratedLink: () -> Unit,
   onCopyGeneratedShareB: () -> Unit,
@@ -185,7 +183,6 @@ fun CreateSecretScreen(
     listOf(
       state.usePassphrase,
       state.useSplitSecret,
-      state.requestBurnReceipt && state.vaultConfig.features.receipts,
     ).count { it }
 
   Column(
@@ -843,66 +840,19 @@ fun CreateSecretScreen(
                   )
                 }
               }
-
-              if (state.vaultConfig.features.receipts) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier =
-                    Modifier
-                      .fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .clickable { onToggleBurnReceipt(!state.requestBurnReceipt) }
-                      .padding(vertical = 2.dp),
-                ) {
-                  Checkbox(
-                    checked = state.requestBurnReceipt,
-                    onCheckedChange = onToggleBurnReceipt,
-                    colors =
-                      CheckboxDefaults.colors(
-                        checkedColor = AccentPrimary,
-                        checkmarkColor = AccentDarkText,
-                        uncheckedColor = TextSecondary,
-                      ),
-                  )
-                  Column {
-                    Text(
-                      text = "Enable burn receipt",
-                      color = TextSecondary,
-                      fontSize = 13.sp,
-                      fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                      text = "Verify consumption or expiry in Activity without storing reader metadata.",
-                      color = TextMuted,
-                      fontSize = 11.sp,
-                    )
-                  }
-                }
-              }
             }
           }
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          // Tier 4: Local Label & Payload Inspector
+          // Tier 4: Payload Inspector
           DisclosureSection(
-            title = "Local Label & Payload Inspector",
+            title = "Payload Inspector",
             badgeText = "Privacy check",
             expanded = showPrivacyInspector,
             onToggle = { showPrivacyInspector = !showPrivacyInspector },
           ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              OutlinedTextField(
-                value = state.localLabel,
-                onValueChange = onLocalLabelChange,
-                label = { Text("Local Label (stays on this device)", fontSize = 12.sp) },
-                placeholder = { Text("e.g. Staging API key for Alex", color = TextMuted, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                colors = burnBinTextFieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-              )
-
               val estPlainBytes =
                 state.secretText.toByteArray(Charsets.UTF_8).size +
                   state.credUsername.length + state.credPassword.length + state.wifiSsid.length +
@@ -910,7 +860,7 @@ fun CreateSecretScreen(
               Text(
                 text =
                   "Uploaded: AES-256-GCM ciphertext (~${formatByteSize((estPlainBytes * 4 / 3) + 64)}), IV, optional salt.\n" +
-                    "Never uploaded: Plaintext, filenames, local label, Share B, or #key=.\n" +
+                    "Never uploaded: Plaintext, filenames, Share B, or #key=.\n" +
                     "Vault ceiling: ${formatByteSize(cfg.maxAttachmentBytes)} single / ${formatByteSize(cfg.maxChunkedTotalBytes)} chunked.",
                 color = TextMuted,
                 style = TabularMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 16.sp),
@@ -1001,7 +951,7 @@ fun CreateSecretScreen(
             fontSize = 13.sp,
           )
 
-          val expiryLabel = TrackedSecretsStore.formatAbsoluteExpiry(state.generatedExpiresAtSec)
+          val expiryLabel = TrackedDropStore.formatAbsoluteExpiry(state.generatedExpiresAtSec)
           if (expiryLabel.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(

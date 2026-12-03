@@ -2,19 +2,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const Shared = window.BurnBinShared || {};
   const RevealUI = window.BurnBinRevealUI;
 
-  const SENT_STORAGE_KEY = "burnbin_sent_secrets_v1";
-  const TRACKING_DISABLED_KEY = "burnbin_tracking_disabled_v1";
   const DROPS_STORAGE_KEY = "burnbin_drops_v1";
-  const MAX_SENT_ITEMS = 25;
   const MAX_DROP_ITEMS = 25;
-  const RECEIPT_GRACE_MS = 72 * 60 * 60 * 1000;
+
+  // Clear any legacy local sent-secret tracking data left from earlier versions
+  try {
+    localStorage.removeItem("burnbin_sent_secrets_v1");
+    localStorage.removeItem("burnbin_tracking_disabled_v1");
+  } catch (_) {}
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 
   let serverConfig = {
-    version: "3.1.0",
+    version: "3.1.1",
     storage: "sqlite",
     max_payload_bytes: 2 * 1024 * 1024,
     max_ciphertext_chars: 2000000,
@@ -107,8 +109,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const passphraseStrengthLabel = document.getElementById("passphrase-strength-label");
 
   const splitSecretToggle = document.getElementById("split-secret-toggle");
-  const receiptToggle = document.getElementById("receipt-toggle");
-  const secretLabelInput = document.getElementById("secret-label");
 
   const inspectorPlainSize = document.getElementById("inspector-plain-size");
   const inspectorUploadSize = document.getElementById("inspector-upload-size");
@@ -148,13 +148,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const qrContainer = document.getElementById("qr-container");
   const downloadQrBtn = document.getElementById("download-qr-btn");
 
-  // Sent Secrets Tracker Elements
-  const sentCount = document.getElementById("sent-count");
-  const sentTrackerError = document.getElementById("sent-tracker-error");
-  const sentSecretsList = document.getElementById("sent-secrets-list");
-  const disableTrackingToggle = document.getElementById("disable-tracking-toggle");
-  const clearAllHistoryBtn = document.getElementById("clear-all-history-btn");
-
   let lastSecretId = null;
   let lastUrlKey = null;
   let lastShareB = null;
@@ -162,9 +155,6 @@ document.addEventListener("DOMContentLoaded", () => {
   let lastMaxViews = 1;
   let lastRequiredPassphrase = false;
   let selectedFiles = [];
-
-  const checkingIds = new Set();
-  const burningIds = new Set();
 
   function createIconEl(symbolId) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -176,102 +166,21 @@ document.addEventListener("DOMContentLoaded", () => {
     return svg;
   }
 
-  // Shell Helpers: Unified Activity Drawer, Tier 3 Security Badge, Attachment Dropzone
-  const activityOpenBtn = document.getElementById("activity-open-btn");
-  const activityTotalBadge = document.getElementById("activity-total-badge");
-  const activityDrawer = document.getElementById("activity-drawer");
-  const activityCloseBtn = document.getElementById("activity-close-btn");
-  const activityTabSent = document.getElementById("activity-tab-sent");
-  const activityTabRequests = document.getElementById("activity-tab-requests");
-  const activityPanelSent = document.getElementById("activity-panel-sent");
-  const activityPanelRequests = document.getElementById("activity-panel-requests");
-  const openRequestsActivityBtn = document.getElementById("open-requests-activity-btn");
+  // Shell Helpers: Tier 3 Security Badge & Attachment Dropzone
   const securityActiveSummary = document.getElementById("security-active-summary");
   const attachmentDropzone = document.getElementById("attachment-dropzone");
-
-  function activateActivityTab(targetName) {
-    const isRequests = targetName === "requests";
-    if (activityTabSent && activityPanelSent) {
-      activityTabSent.classList.toggle("is-active", !isRequests);
-      activityTabSent.setAttribute("aria-selected", String(!isRequests));
-      activityPanelSent.classList.toggle("is-hidden", isRequests);
-    }
-    if (activityTabRequests && activityPanelRequests) {
-      activityTabRequests.classList.toggle("is-active", isRequests);
-      activityTabRequests.setAttribute("aria-selected", String(isRequests));
-      activityPanelRequests.classList.toggle("is-hidden", !isRequests);
-    }
-  }
-
-  function openActivityDrawer(initialTab = "sent") {
-    if (!activityDrawer) return;
-    activateActivityTab(initialTab);
-    if (typeof activityDrawer.showModal === "function") {
-      if (!activityDrawer.open) activityDrawer.showModal();
-    } else {
-      activityDrawer.setAttribute("open", "");
-    }
-    if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "true");
-    if (activityCloseBtn) activityCloseBtn.focus();
-  }
-
-  function closeActivityDrawer() {
-    if (!activityDrawer) return;
-    if (typeof activityDrawer.close === "function" && activityDrawer.open) {
-      activityDrawer.close();
-    } else {
-      activityDrawer.removeAttribute("open");
-    }
-    if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
-  }
-
-  function updateActivityBadge() {
-    if (!activityTotalBadge) return;
-    const total = loadSentSecrets().length + loadTrackedDrops().length;
-    activityTotalBadge.textContent = String(total);
-  }
 
   function updateSecuritySummaryBadge() {
     if (!securityActiveSummary) return;
     let enabledCount = 0;
     if (passphraseToggle && passphraseToggle.checked) enabledCount += 1;
     if (splitSecretToggle && splitSecretToggle.checked) enabledCount += 1;
-    if (receiptToggle && receiptToggle.checked) enabledCount += 1;
     securityActiveSummary.textContent = enabledCount > 0 ? `${enabledCount} active` : "Optional";
     securityActiveSummary.classList.toggle("is-active", enabledCount > 0);
   }
 
   function initCreateShellHelpers() {
-    if (activityOpenBtn) {
-      activityOpenBtn.addEventListener("click", () => openActivityDrawer("sent"));
-    }
-    if (openRequestsActivityBtn) {
-      openRequestsActivityBtn.addEventListener("click", () => openActivityDrawer("requests"));
-    }
-    if (activityCloseBtn) {
-      activityCloseBtn.addEventListener("click", closeActivityDrawer);
-    }
-    if (activityDrawer) {
-      activityDrawer.addEventListener("click", (e) => {
-        if (e.target === activityDrawer) {
-          closeActivityDrawer();
-        }
-      });
-      activityDrawer.addEventListener("cancel", () => {
-        if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
-      });
-      activityDrawer.addEventListener("close", () => {
-        if (activityOpenBtn) activityOpenBtn.setAttribute("aria-expanded", "false");
-        if (activityOpenBtn) activityOpenBtn.focus();
-      });
-    }
-    if (activityTabSent) {
-      activityTabSent.addEventListener("click", () => activateActivityTab("sent"));
-    }
-    if (activityTabRequests) {
-      activityTabRequests.addEventListener("click", () => activateActivityTab("requests"));
-    }
-    for (const toggleEl of [passphraseToggle, splitSecretToggle, receiptToggle]) {
+    for (const toggleEl of [passphraseToggle, splitSecretToggle]) {
       if (toggleEl) {
         toggleEl.addEventListener("change", updateSecuritySummaryBadge);
       }
@@ -324,17 +233,6 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       qrErrorText.textContent = "";
       qrErrorBanner.classList.add("is-hidden");
-    }
-  }
-
-  function showTrackerError(msg) {
-    if (!sentTrackerError) return;
-    if (msg) {
-      sentTrackerError.textContent = msg;
-      sentTrackerError.classList.remove("is-hidden");
-    } else {
-      sentTrackerError.textContent = "";
-      sentTrackerError.classList.add("is-hidden");
     }
   }
 
@@ -557,11 +455,6 @@ document.addEventListener("DOMContentLoaded", () => {
           ? `Optional Encrypted File Attachments (Single ${maxSingle}, Chunked up to ${maxChunked})`
           : `Optional Encrypted File Attachments (Max ${maxSingle})`;
       }
-      if (receiptToggle && serverConfig.features && serverConfig.features.receipts === false) {
-        const row = receiptToggle.closest("label");
-        if (row) row.classList.add("is-hidden");
-        receiptToggle.checked = false;
-      }
       const dropTab = document.getElementById("tab-drop-btn");
       if (dropTab && serverConfig.features && serverConfig.features.drops === false) {
         dropTab.classList.add("is-hidden");
@@ -703,358 +596,6 @@ document.addEventListener("DOMContentLoaded", () => {
     clearAttachmentBtn.addEventListener("click", clearAttachments);
   }
 
-  // Sent Secrets Tracker (Hardened)
-  function isTrackingDisabled() {
-    try {
-      return localStorage.getItem(TRACKING_DISABLED_KEY) === "1";
-    } catch (_) {
-      return false;
-    }
-  }
-
-  if (disableTrackingToggle) {
-    disableTrackingToggle.checked = isTrackingDisabled();
-    disableTrackingToggle.addEventListener("change", () => {
-      try {
-        localStorage.setItem(TRACKING_DISABLED_KEY, disableTrackingToggle.checked ? "1" : "0");
-      } catch (_) {}
-    });
-  }
-
-  function sanitizeTrackedEntry(item) {
-    const copy = { ...item };
-    if (copy.status === "burned" || copy.status === "revoked" || copy.status === "expired") {
-      delete copy.deleteToken;
-    }
-    return copy;
-  }
-
-  function loadSentSecrets() {
-    try {
-      const raw = localStorage.getItem(SENT_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-
-      const now = Date.now();
-      let mutated = false;
-      const kept = [];
-
-      for (const item of parsed) {
-        if (!item || !item.id) {
-          mutated = true;
-          continue;
-        }
-        const exp = item.expiresAt || 0;
-        const maxAge = item.statusToken ? exp + RECEIPT_GRACE_MS : exp;
-        if (maxAge <= now) {
-          mutated = true;
-          continue;
-        }
-        const clean = sanitizeTrackedEntry(item);
-        if (Boolean(item.deleteToken) && !clean.deleteToken) {
-          mutated = true;
-        }
-        kept.push(clean);
-      }
-
-      if (mutated) {
-        saveSentSecrets(kept);
-      }
-      return kept;
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function saveSentSecrets(items) {
-    try {
-      localStorage.setItem(
-        SENT_STORAGE_KEY,
-        JSON.stringify(items.slice(0, MAX_SENT_ITEMS).map(sanitizeTrackedEntry))
-      );
-    } catch (_) {}
-  }
-
-  function addTrackedSecret(entry) {
-    if (isTrackingDisabled()) return;
-    const items = loadSentSecrets().filter((item) => item.id !== entry.id);
-    items.unshift(sanitizeTrackedEntry(entry));
-    saveSentSecrets(items);
-    renderSentSecrets();
-  }
-
-  function updateTrackedSecret(id, updater) {
-    const items = loadSentSecrets().map((item) => {
-      if (item.id !== id) return item;
-      const patch = typeof updater === "function" ? updater(item) : updater;
-      if (!patch) return item;
-      return sanitizeTrackedEntry({ ...item, ...patch });
-    });
-    saveSentSecrets(items);
-    renderSentSecrets();
-  }
-
-  function removeTrackedSecret(id) {
-    const items = loadSentSecrets().filter((item) => item.id !== id);
-    saveSentSecrets(items);
-    renderSentSecrets();
-  }
-
-  if (clearAllHistoryBtn) {
-    clearAllHistoryBtn.addEventListener("click", () => {
-      showTrackerError("");
-      try {
-        localStorage.removeItem(SENT_STORAGE_KEY);
-      } catch (_) {}
-      renderSentSecrets();
-    });
-  }
-
-  function renderSentSecrets() {
-    if (!sentSecretsList || !sentCount) return;
-
-    // Preserve keyboard focus across DOM rebuild
-    const active = document.activeElement;
-    const focusId = active && active.dataset ? active.dataset.id : null;
-    const focusAction = active && active.dataset ? active.dataset.action : null;
-
-    const items = loadSentSecrets();
-    sentCount.textContent = String(items.length);
-    updateActivityBadge();
-    sentSecretsList.replaceChildren();
-
-    if (items.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "sent-secret-meta";
-      empty.textContent = isTrackingDisabled()
-        ? "Local tracking is paused on this device."
-        : "No secrets tracked on this browser yet.";
-      sentSecretsList.appendChild(empty);
-      return;
-    }
-
-    for (const item of items) {
-      const row = document.createElement("div");
-      row.className = "sent-secret-item";
-
-      const top = document.createElement("div");
-      top.className = "sent-secret-top";
-
-      const title = document.createElement("span");
-      title.className = "sent-secret-title";
-      title.textContent = item.label ? `${item.label} (${item.id})` : `Secret #${item.id}`;
-
-      const statusBadge = document.createElement("span");
-      const isExpiredLocally = Date.now() >= (item.expiresAt || 0);
-      const effectiveStatus = item.status === "burned" || item.status === "consumed"
-        ? "burned"
-        : item.status === "revoked"
-          ? "revoked"
-          : item.status === "expired" || isExpiredLocally
-            ? "expired"
-            : "active";
-
-      statusBadge.className = "sent-secret-status tabular-nums";
-      if (effectiveStatus === "burned") {
-        statusBadge.classList.add("status-burned");
-        const when = item.finalizedAt
-          ? ` at ${Shared.formatAbsoluteExpiry(item.finalizedAt * 1000)}`
-          : "";
-        statusBadge.textContent = `Consumed / Burned${when}`;
-      } else if (effectiveStatus === "revoked") {
-        statusBadge.classList.add("status-revoked");
-        const when = item.finalizedAt
-          ? ` at ${Shared.formatAbsoluteExpiry(item.finalizedAt * 1000)}`
-          : "";
-        statusBadge.textContent = `Revoked${when}`;
-      } else if (effectiveStatus === "expired") {
-        statusBadge.textContent = "Expired";
-      } else {
-        statusBadge.classList.add("status-active");
-        const viewsLeft = item.viewsLeft ?? item.maxViews ?? 1;
-        statusBadge.textContent = `Active (${viewsLeft} view${viewsLeft === 1 ? "" : "s"} left)`;
-      }
-
-      top.appendChild(title);
-      top.appendChild(statusBadge);
-
-      const meta = document.createElement("div");
-      meta.className = "sent-secret-meta tabular-nums";
-      const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleString() : "";
-      const attachNote = item.hasAttachment ? " | Files" : "";
-      const receiptNote = item.statusToken ? " | Receipt enabled" : "";
-      const remainingStr = Shared.formatRemainingTime
-        ? Shared.formatRemainingTime(item.expiresAt || 0)
-        : "";
-      meta.textContent = `Created ${createdStr} | ${remainingStr}${attachNote}${receiptNote}`;
-
-      const actions = document.createElement("div");
-      actions.className = "sent-secret-actions";
-
-      const isChecking = checkingIds.has(item.id);
-      const isBurning = burningIds.has(item.id);
-
-      const checkBtn = document.createElement("button");
-      checkBtn.type = "button";
-      checkBtn.className = "btn-mini";
-      checkBtn.dataset.id = item.id;
-      checkBtn.dataset.action = "check";
-      checkBtn.disabled = isChecking || isBurning;
-      if (!isChecking) checkBtn.appendChild(createIconEl("icon-refresh"));
-      checkBtn.appendChild(document.createTextNode(isChecking ? "Checking..." : "Check Status"));
-      checkBtn.addEventListener("click", async () => {
-        if (checkingIds.has(item.id)) return;
-        showTrackerError("");
-        checkingIds.add(item.id);
-        renderSentSecrets();
-        try {
-          if (item.statusToken) {
-            const resp = await fetch(`/api/secrets/${encodeURIComponent(item.id)}/receipt`, {
-              headers: { "X-BurnBin-Status-Token": item.statusToken },
-            });
-            if (resp.ok) {
-              const receiptData = await resp.json();
-              updateTrackedSecret(item.id, (latest) => {
-                if (latest.status === "burned" || latest.status === "revoked") return null;
-                if (receiptData.outcome === "consumed") {
-                  return {
-                    status: "burned",
-                    viewsLeft: 0,
-                    finalizedAt: receiptData.finalized_at || null,
-                  };
-                }
-                if (receiptData.outcome === "revoked") {
-                  return {
-                    status: "revoked",
-                    viewsLeft: 0,
-                    finalizedAt: receiptData.finalized_at || null,
-                  };
-                }
-                if (receiptData.outcome === "expired") {
-                  return {
-                    status: "expired",
-                    viewsLeft: 0,
-                    finalizedAt: receiptData.finalized_at || null,
-                  };
-                }
-                return {
-                  status: "active",
-                  viewsLeft: receiptData.views_left ?? latest.viewsLeft,
-                  expiresAt: receiptData.expires_at ? receiptData.expires_at * 1000 : latest.expiresAt,
-                };
-              });
-            } else if (resp.status === 404) {
-              updateTrackedSecret(item.id, (latest) => {
-                if (latest.status === "revoked") return null;
-                return { status: "burned", viewsLeft: 0 };
-              });
-            } else {
-              const errData = await resp.json().catch(() => ({}));
-              throw new Error(errData.error || `Server error (${resp.status})`);
-            }
-          } else {
-            const resp = await fetch(`/api/secrets/${encodeURIComponent(item.id)}/meta`);
-            if (resp.ok) {
-              const metaData = await resp.json();
-              updateTrackedSecret(item.id, (latest) => {
-                // Prevent stale meta response from reverting burned/revoked state
-                if (latest.status === "burned" || latest.status === "revoked") return null;
-                if (metaData.views_left === 0) {
-                  return { status: "burned", viewsLeft: 0 };
-                }
-                return {
-                  status: "active",
-                  viewsLeft: metaData.views_left,
-                  expiresAt: (metaData.expires_at || 0) * 1000,
-                };
-              });
-            } else if (resp.status === 404) {
-              updateTrackedSecret(item.id, (latest) => {
-                if (latest.status === "revoked") return null;
-                return { status: "burned", viewsLeft: 0 };
-              });
-            } else {
-              const errData = await resp.json().catch(() => ({}));
-              throw new Error(errData.error || `Server error (${resp.status})`);
-            }
-          }
-        } catch (err) {
-          showTrackerError(`Could not check secret status: ${err.message}`);
-        } finally {
-          checkingIds.delete(item.id);
-          renderSentSecrets();
-        }
-      });
-
-      const burnBtn = document.createElement("button");
-      burnBtn.type = "button";
-      burnBtn.className = "btn-mini btn-danger-mini";
-      burnBtn.dataset.id = item.id;
-      burnBtn.dataset.action = "burn";
-      if (!isBurning) burnBtn.appendChild(createIconEl("icon-flame"));
-      burnBtn.appendChild(document.createTextNode(isBurning ? "Burning..." : "Burn Now"));
-      // Never disable Burn Now solely due to client clock skew
-      burnBtn.disabled =
-        isBurning ||
-        item.status === "burned" ||
-        item.status === "revoked" ||
-        !item.deleteToken;
-      burnBtn.addEventListener("click", async () => {
-        if (burningIds.has(item.id) || !item.deleteToken) return;
-        showTrackerError("");
-        burningIds.add(item.id);
-        renderSentSecrets();
-        try {
-          const resp = await fetch(`/api/secrets/${encodeURIComponent(item.id)}`, {
-            method: "DELETE",
-            headers: { "X-BurnBin-Delete-Token": item.deleteToken },
-          });
-          if (resp.ok || resp.status === 404) {
-            updateTrackedSecret(item.id, {
-              status: resp.ok ? "revoked" : "burned",
-              viewsLeft: 0,
-              finalizedAt: Math.floor(Date.now() / 1000),
-            });
-          } else {
-            const errData = await resp.json().catch(() => ({}));
-            throw new Error(errData.error || `HTTP ${resp.status}`);
-          }
-        } catch (err) {
-          showTrackerError(`Failed to burn secret: ${err.message}`);
-        } finally {
-          burningIds.delete(item.id);
-          renderSentSecrets();
-        }
-      });
-
-      const dismissBtn = document.createElement("button");
-      dismissBtn.type = "button";
-      dismissBtn.className = "btn-mini";
-      dismissBtn.dataset.id = item.id;
-      dismissBtn.dataset.action = "dismiss";
-      dismissBtn.appendChild(createIconEl("icon-x"));
-      dismissBtn.appendChild(document.createTextNode("Dismiss"));
-      dismissBtn.addEventListener("click", () => removeTrackedSecret(item.id));
-
-      actions.appendChild(checkBtn);
-      actions.appendChild(burnBtn);
-      actions.appendChild(dismissBtn);
-
-      row.appendChild(top);
-      row.appendChild(meta);
-      row.appendChild(actions);
-      sentSecretsList.appendChild(row);
-    }
-
-    if (focusId && focusAction) {
-      const target = sentSecretsList.querySelector(
-        `button[data-id="${CSS.escape(focusId)}"][data-action="${CSS.escape(focusAction)}"]`
-      );
-      if (target) target.focus();
-    }
-  }
-
   function renderShareQr() {
     if (!qrContainer) return;
     qrContainer.replaceChildren();
@@ -1171,7 +712,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (wifiHidden) wifiHidden.checked = false;
     clearAttachments();
-    if (secretLabelInput) secretLabelInput.value = "";
     passphraseInput.value = "";
     passphraseInput.type = "password";
     if (togglePassphraseBtn) {
@@ -1238,10 +778,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const ttlSeconds = parseInt(ttlSelect.value, 10);
     const maxViews = parseInt(viewsSelect.value, 10);
-    const localLabel = secretLabelInput ? secretLabelInput.value.trim() : "";
     const wantSplit = Boolean(splitSecretToggle && splitSecretToggle.checked);
-    const wantReceipt = Boolean(receiptToggle && receiptToggle.checked);
-    const hadAttachments = selectedFiles.length > 0;
 
     submitBtn.disabled = true;
     if (submitBtnText) submitBtnText.textContent = "Encrypting locally…";
@@ -1297,7 +834,7 @@ document.addEventListener("DOMContentLoaded", () => {
             salt: encrypted.salt,
             max_views: maxViews,
             ttl_seconds: ttlSeconds,
-            receipt: wantReceipt,
+            receipt: false,
           }),
         });
         if (!response.ok) {
@@ -1344,7 +881,7 @@ document.addEventListener("DOMContentLoaded", () => {
               max_views: maxViews,
               ttl_seconds: ttlSeconds,
               total_chunks: totalChunks,
-              receipt: wantReceipt,
+              receipt: false,
             }),
           });
           if (!initResp.ok) {
@@ -1434,19 +971,6 @@ document.addEventListener("DOMContentLoaded", () => {
         resultExpiry.textContent = `Expires ${Shared.formatAbsoluteExpiry(expiresAtMs)}`;
         resultExpiry.classList.remove("is-hidden");
       }
-
-      addTrackedSecret({
-        id: result.id,
-        label: localLabel,
-        createdAt: Date.now(),
-        expiresAt: expiresAtMs,
-        maxViews: lastMaxViews,
-        viewsLeft: lastMaxViews,
-        deleteToken: result.delete_token || "",
-        statusToken: result.status_token || "",
-        hasAttachment: hadAttachments,
-        status: "active",
-      });
 
       // Immediately wipe secret plaintext, passphrase, files, and DOM form state
       wipeFormInputsImmediately();
@@ -1676,7 +1200,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const dropQrContainer = document.getElementById("drop-qr-container");
   const newDropBtn = document.getElementById("new-drop-btn");
 
-  const dropsCount = document.getElementById("drops-count");
   const dropsList = document.getElementById("drops-list");
   const dropsTrackerError = document.getElementById("drops-tracker-error");
   const clearAllDropsBtn = document.getElementById("clear-all-drops-btn");
@@ -1784,15 +1307,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderDrops() {
-    if (!dropsList || !dropsCount) return;
+    if (!dropsList) return;
 
     const active = document.activeElement;
     const focusId = active && active.dataset ? active.dataset.id : null;
     const focusAction = active && active.dataset ? active.dataset.action : null;
 
     const items = loadTrackedDrops();
-    dropsCount.textContent = String(items.length);
-    updateActivityBadge();
     dropsList.replaceChildren();
 
     if (items.length === 0) {
@@ -1910,7 +1431,6 @@ document.addEventListener("DOMContentLoaded", () => {
             plainBytes.fill(0);
 
             updateTrackedDrop(drop.id, { status: "consumed" });
-            closeActivityDrawer();
             const revealTabBtn = document.getElementById("tab-reveal-btn");
             if (revealTabBtn) activateTab(revealTabBtn);
             homeRevealController.showRevealedPayload(decoded, { isDeadDrop: true });
@@ -2099,6 +1619,5 @@ document.addEventListener("DOMContentLoaded", () => {
   initCreateShellHelpers();
   loadServerConfig();
   updateTemplateVisibility();
-  renderSentSecrets();
   renderDrops();
 });

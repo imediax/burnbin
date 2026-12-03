@@ -85,18 +85,6 @@
             <span>Request</span>
           </button>
         </nav>
-
-        <button
-          type="button"
-          id="activity-open-btn"
-          class="activity-trigger"
-          aria-controls="activity-drawer"
-          aria-expanded="false"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#icon-activity"/></svg>
-          <span>Activity</span>
-          <span id="activity-total-badge" class="activity-count-badge tabular-nums">0</span>
-        </button>
       </div>
     </div>
   </header>
@@ -306,35 +294,19 @@
                 <input type="checkbox" id="split-secret-toggle">
                 <span>Split key across 2 channels (link carries Share A; you send Share B separately)</span>
               </label>
-
-              <label class="checkbox-group" for="receipt-toggle">
-                <input type="checkbox" id="receipt-toggle">
-                <span>Enable burn receipt (verify in Activity whether consumed, revoked, or expired)</span>
-              </label>
             </div>
           </details>
 
-          <!-- Tier 4: Local Label & Payload Inspector -->
+          <!-- Tier 4: Payload Inspector -->
           <details class="disclosure-panel" id="advanced-options-details">
             <summary class="disclosure-summary">
               <span class="disclosure-summary-main">
                 <svg class="icon disclosure-chevron" aria-hidden="true"><use href="#icon-chevron-down"/></svg>
-                <span>Local Label &amp; Payload Inspector</span>
+                <span>Payload Inspector</span>
               </span>
               <span class="disclosure-badge">Privacy check</span>
             </summary>
             <div class="disclosure-body">
-              <div class="form-group">
-                <label for="secret-label">Local Label (stored only on this device)</label>
-                <input
-                  type="text"
-                  id="secret-label"
-                  name="secret_label"
-                  maxlength="80"
-                  placeholder="e.g. Staging API key for Alex"
-                  autocomplete="off"
-                >
-              </div>
               <div class="inspector-grid" id="inspector-details">
                 <div class="inspector-cell">
                   <span class="inspector-label">Plaintext + Files</span>
@@ -355,7 +327,7 @@
               </div>
               <p class="inspector-note">
                 <strong>Uploaded:</strong> AES-256-GCM ciphertext, IV, optional passphrase salt, TTL, and view count.
-                <strong>Never leaves your device:</strong> decryption key, Share B, passphrase, local label, or plaintext.
+                <strong>Never leaves your device:</strong> decryption key, Share B, passphrase, or plaintext.
               </p>
             </div>
           </details>
@@ -711,13 +683,6 @@
             <span id="create-drop-btn-text">Generate Request Link</span>
           </button>
         </form>
-
-        <div class="request-activity-row">
-          <button type="button" id="open-requests-activity-btn" class="btn btn-ghost btn-compact">
-            <svg class="icon" aria-hidden="true"><use href="#icon-activity"/></svg>
-            <span>Open Tracked Requests in Activity</span>
-          </button>
-        </div>
       </div>
 
       <div class="card is-hidden" id="drop-result-card">
@@ -774,82 +739,23 @@
           Create Another Request
         </button>
       </div>
-    </section>
-  </main>
 
-  <!-- Unified Activity Modal Drawer (<dialog>) -->
-  <dialog id="activity-drawer" class="activity-drawer" aria-labelledby="activity-drawer-title">
-    <div class="drawer-header">
-      <div class="drawer-title-group">
-        <svg class="icon" aria-hidden="true"><use href="#icon-activity"/></svg>
-        <h2 class="drawer-title" id="activity-drawer-title">Activity</h2>
-      </div>
-      <button type="button" id="activity-close-btn" class="btn-mini" aria-label="Close Activity" autofocus>
-        <svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg>
-        <span>Close</span>
-      </button>
-    </div>
-
-    <div class="drawer-tabs-wrap">
-      <div class="mode-tabs drawer-tabs" role="tablist" aria-label="Activity lists">
-        <button
-          type="button"
-          role="tab"
-          id="activity-tab-sent"
-          class="mode-tab-btn is-active"
-          aria-selected="true"
-          aria-controls="activity-panel-sent"
-        >
-          <span>Sent (<span id="sent-count" class="tabular-nums">0</span>)</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="activity-tab-requests"
-          class="mode-tab-btn"
-          aria-selected="false"
-          aria-controls="activity-panel-requests"
-        >
-          <span>Requests (<span id="drops-count" class="tabular-nums">0</span>)</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="drawer-body">
-      <section id="activity-panel-sent" role="tabpanel" aria-labelledby="activity-tab-sent">
-        <p class="sent-panel-desc">
-          Only non-secret metadata (ID, expiry, revocation/receipt tokens) stays in this browser. Plaintext and decryption keys are never saved.
-        </p>
+      <div class="card" id="pending-requests-card">
         <div class="sent-tracker-controls">
-          <label class="checkbox-inline" for="disable-tracking-toggle">
-            <input type="checkbox" id="disable-tracking-toggle">
-            <span>Pause local tracking</span>
-          </label>
-          <button type="button" id="clear-all-history-btn" class="btn-mini btn-danger-mini">
-            <svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>
-            <span>Clear Sent</span>
-          </button>
-        </div>
-        <div id="sent-tracker-error" class="alert-box alert-danger is-hidden" role="alert"></div>
-        <div id="sent-secrets-list" class="sent-secrets-list"></div>
-      </section>
-
-      <section id="activity-panel-requests" role="tabpanel" aria-labelledby="activity-tab-requests" class="is-hidden">
-        <p class="sent-panel-desc">
-          Private decryption keys for incoming requests stay locally in this browser and are wiped automatically after decryption.
-        </p>
-        <div class="sent-tracker-controls">
-          <span class="sent-secret-meta">Check status or unlock filled requests.</span>
+          <h2 class="card-title">Pending Incoming Requests</h2>
           <button type="button" id="clear-all-drops-btn" class="btn-mini btn-danger-mini">
             <svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>
             <span>Clear Requests</span>
           </button>
         </div>
+        <p class="sent-panel-desc">
+          Private decryption keys for incoming requests stay locally in this browser and are wiped automatically after decryption.
+        </p>
         <div id="drops-tracker-error" class="alert-box alert-danger is-hidden" role="alert"></div>
         <div id="drops-list" class="sent-secrets-list"></div>
-      </section>
-    </div>
-  </dialog>
+      </div>
+    </section>
+  </main>
 
   <footer class="trust-footer">
     <p class="trust-footer-inner">

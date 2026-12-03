@@ -66,7 +66,6 @@ fun VaultSettingsDialog(
   autoClearClipboardEnabled: Boolean,
   appLockEnabled: Boolean,
   biometricRevealEnabled: Boolean,
-  trackingDisabled: Boolean,
   autoWipeScreenSeconds: Int,
   holdToRevealEnabled: Boolean,
   connectionTestState: ConnectionTestState,
@@ -79,7 +78,6 @@ fun VaultSettingsDialog(
     autoClearClipboard: Boolean,
     appLock: Boolean,
     biometricReveal: Boolean,
-    disableTracking: Boolean,
     autoWipeSeconds: Int,
     holdToReveal: Boolean,
   ) -> Result<Unit>,
@@ -91,7 +89,6 @@ fun VaultSettingsDialog(
   var autoClearToggle by rememberSaveable { mutableStateOf(autoClearClipboardEnabled) }
   var appLockToggle by rememberSaveable { mutableStateOf(appLockEnabled) }
   var biometricToggle by rememberSaveable { mutableStateOf(biometricRevealEnabled) }
-  var disableTrackingToggle by rememberSaveable { mutableStateOf(trackingDisabled) }
   var autoWipeSec by rememberSaveable { mutableIntStateOf(autoWipeScreenSeconds) }
   var holdToRevealToggle by rememberSaveable { mutableStateOf(holdToRevealEnabled) }
 
@@ -250,13 +247,6 @@ fun VaultSettingsDialog(
           onCheckedChange = { holdToRevealToggle = it },
         )
 
-        SettingsSwitchRow(
-          title = "Don't Track Sent Secrets",
-          subtitle = "Skip saving sent secret metadata in local device history.",
-          checked = disableTrackingToggle,
-          onCheckedChange = { disableTrackingToggle = it },
-        )
-
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
             text = "Auto-Wipe Revealed Screen",
@@ -289,7 +279,6 @@ fun VaultSettingsDialog(
               autoClearToggle,
               appLockToggle,
               biometricToggle,
-              disableTrackingToggle,
               autoWipeSec,
               holdToRevealToggle,
             )
